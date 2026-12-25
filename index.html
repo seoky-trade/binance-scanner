@@ -371,7 +371,7 @@ function filtered(){
 function render(){
   const {k,d}=state.sort;
   $('thead').innerHTML=cols.map(c=>'<th class="'+(c.l?'l name ':'')+(c.k===k?'sorted':'')+'" data-k="'+c.k+'">'+(c.k==='flow'?'흐름 '+FTF.map(t=>FTN[t]).join(' · '):c.t)+(c.k===k?(d<0?' ▼':' ▲'):'')+'</th>').join('');
-  const rows=filtered().sort((a,b)=>{const x=a[k],y=b[k];if(k==='sym')return d*x.localeCompare(y);const xa=isFinite(x)?x:-Infinity*d,ya=isFinite(y)?y:-Infinity*d;return d*(xa-ya)});
+  const rows=filtered().sort((a,b)=>{const x=a[k],y=b[k];if(k==='sym')return d*x.localeCompare(y);const fx=isFinite(x),fy=isFinite(y);if(!fx||!fy)return fx===fy?0:fx?-1:1;return d*(x-y)});
   $('count').textContent=$('q').value.trim()?'검색 결과 '+rows.length+'개 (검색 중에는 다른 필터를 적용하지 않습니다)':rows.length+'개 종목이 조건에 맞습니다'+(Object.values(FF).some(Boolean)?' (흐름 필터는 흐름이 계산된 거래대금 상위 60개 종목 안에서 적용)':'');
   if(!rows.length){$('tbody').innerHTML='<tr><td class="l empty" colspan="8">조건에 맞는 종목이 없습니다. 필터를 넓혀 보세요.</td></tr>';return}
   $('tbody').innerHTML=rows.slice(0,300).map(r=>{
