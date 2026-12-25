@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>바이낸스 선물 스캐너</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b5d63">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -510,6 +514,7 @@ const ro=new ResizeObserver(draw);ro.observe($('chart'));
 try{const s=JSON.parse(localStorage.getItem('bfs')||'{}');['q','minVol','tf','every',...filterIds].forEach(id=>{if(s[id]!=null)$(id).value=s[id]})}catch(e){}
 addEventListener('beforeunload',()=>{try{const s={};['q','minVol','tf','every',...filterIds].forEach(id=>s[id]=$(id).value);localStorage.setItem('bfs',JSON.stringify(s))}catch(e){}});
 render();load();setTimer();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
