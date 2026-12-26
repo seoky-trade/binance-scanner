@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>바이낸스 선물 스캐너 v2</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b5d63">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecee);--mute:light-dark(#5d6670,#93a0a6);--rule:light-dark(#dfe3e6,#24313a);--teal:light-dark(#0b5d63,#4fb3b9);--up:light-dark(#0a7d4f,#3fcf8e);--dn:light-dark(#c1121f,#ff6b6b);--soft:light-dark(#f3f6f7,#132026)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--teal);color:#fff;padding:22px 20px 18px}
+header .in{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(28px,4vw,44px)}
+header p{margin:6px 0 0;opacity:.85;font-size:14px}
+#status{font-size:13px;opacity:.9;text-align:end}
+#status b{font-weight:600}
+</style>
+<header><div class="in">
+  <div><h1 id="headline">Binance USDT Perpetual Futures Scanner <span style="font-size:.45em;vertical-align:middle;border:1px solid #fff;border-radius:6px;padding:2px 8px;font-family:Inter,sans-serif">v2</span></h1>
+  <p>거래량 · 변동률 · 펀딩비 · RSI로 종목 Searching</p></div>
+  <div id="status">데이터를 불러오는 중…</div>
+</div></header>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi>span{display:block;font-size:12px;color:var(--mute)}
+.kpi b{display:block;font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;font-size:24px;margin-top:2px}
+.kpi small{font-size:12px;color:var(--mute)}
+</style>
+<section class="kpis wrap" id="kpis" style="padding:0">
+  <div class="kpi"><span>거래 중인 무기한 종목</span><b id="k1">–</b><small>USDT 마진</small></div>
+  <div class="kpi"><span>24시간 상승 / 하락</span><b id="k2">–</b><small id="k2s">&nbsp;</small></div>
+  <div class="kpi"><span>24시간 최대 상승</span><b id="k3">–</b><small id="k3s">&nbsp;</small></div>
+  <div class="kpi"><span>24시간 최대 하락</span><b id="k4">–</b><small id="k4s">&nbsp;</small></div>
+  <div class="kpi"><span>평균 펀딩비 (8시간)</span><b id="k5">–</b><small id="k5s">&nbsp;</small></div>
+</section>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:16px 0 10px}
+.ctrl label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:4px}
+.ctrl input,.ctrl select{font-size:16px;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);min-height:44px}
+.ctrl input[type=number]{width:110px}
+.search{display:flex;gap:8px;align-items:center;padding:18px 0 10px;flex-wrap:wrap}
+.search label{font-weight:600;font-size:15px}
+#q{flex:1;min-width:220px;font-size:17px;padding:10px 14px;border:2px solid var(--teal);border-radius:8px;background:var(--bg);min-height:48px}
+#qx{border:1px solid var(--rule);background:var(--soft);border-radius:8px;min-height:48px;padding:0 16px;cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 12px}
+.presets button,.btn{border:1px solid var(--rule);background:var(--soft);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+.presets button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn{border-radius:6px;background:var(--teal);color:#fff;border-color:var(--teal);min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.ffrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:6px 0 14px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+.fft{font-weight:600;font-size:14px}
+#ffbox{display:flex;flex-wrap:wrap;gap:6px 10px}
+#ffbox label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}
+#ffbox select{font-size:14px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);min-height:38px}
+#ffbox select.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,var(--bg));color:var(--ink);font-weight:600}
+.ffbtn{display:flex;flex-wrap:wrap;gap:6px}
+.ffbtn button{border:1px solid var(--rule);background:var(--soft);border-radius:6px;padding:6px 12px;min-height:38px;cursor:pointer;font-size:13px}
+.enote{color:var(--teal);font-weight:600}
+.pfrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 0 14px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+.pfrow label{display:flex;align-items:center;gap:6px;font-size:14px}
+.pfrow select{font-size:14px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);min-height:38px}
+.pfrow select.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,var(--bg));font-weight:600}
+#pTh{width:150px;accent-color:var(--teal)}
+#pThV{font-weight:700;color:var(--teal);min-width:38px;display:inline-block}
+#pNote{font-size:13px;color:var(--mute);flex-basis:100%}
+#pNote b{color:var(--ink)}
+.pc{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pc.weak{color:var(--mute)}
+#logBox{flex-basis:100%;font-size:13px}
+#logBox summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.logt{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+.logt th,.logt td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:right;white-space:nowrap}
+.logt th.l,.logt td.l{text-align:left}
+.logt small{color:var(--mute)}
+.logt tr.tot td{font-weight:600;background:var(--soft)}
+.logt td.weak{opacity:.55}
+.lognote{color:var(--mute);font-size:12px;margin:4px 0 8px}
+#logClr{border:1px solid var(--rule);background:var(--soft);border-radius:6px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:13px}
+.pc small{color:var(--mute);margin-left:4px}
+.pc .lo{color:var(--mute);font-size:11px;border:1px solid var(--rule);border-radius:4px;padding:0 4px;margin-left:4px}
+.pc .ok{color:var(--teal);font-size:11px;border:1px solid var(--teal);border-radius:4px;padding:0 4px;margin-left:4px}
+.ftset{border:1px solid var(--rule);border-radius:6px;padding:4px 10px 6px;margin:0}
+.ftset legend{font-size:12px;color:var(--mute);padding:0 4px}
+#ftbox{display:flex;flex-wrap:wrap;gap:4px 12px}
+#ftbox label{flex-direction:row;align-items:center;gap:5px;font-size:14px;color:var(--ink);min-height:36px}
+.chk{flex-direction:row!important;align-items:center;gap:8px!important;font-size:14px!important;color:var(--ink)!important;min-height:44px}
+</style>
+<section class="wrap">
+  <div class="search"><label for="q">종목 검색</label><input id="q" type="search" placeholder="종목 이름을 입력하세요 (예: BTC, SOL, CELO)" autocomplete="off"><button id="qx" type="button" aria-label="검색어 지우기">지우기</button></div>
+  <div class="presets" id="presets"></div>
+  <div class="ctrl">
+    <label>최소 24h 거래대금 (백만 USDT)<input id="minVol" type="number" min="0" step="1" value="20"></label>
+    <label>변동률 최소 %<input id="chMin" type="number" step="0.5" placeholder="제한 없음"></label>
+    <label>변동률 최대 %<input id="chMax" type="number" step="0.5" placeholder="제한 없음"></label>
+    <label>펀딩비 최소 %<input id="fMin" type="number" step="0.005" placeholder="제한 없음"></label>
+    <label>펀딩비 최대 %<input id="fMax" type="number" step="0.005" placeholder="제한 없음"></label>
+    <label>RSI 최소<input id="rMin" type="number" min="0" max="100" placeholder="제한 없음"></label>
+    <label>RSI 최대<input id="rMax" type="number" min="0" max="100" placeholder="제한 없음"></label>
+    <label>RSI 기준 봉<select id="tf"><option value="1m">1분</option><option value="3m">3분</option><option value="5m">5분</option><option value="15m" selected>15분</option><option value="30m">30분</option><option value="1h">1시간</option><option value="4h">4시간</option><option value="1d">1일</option></select></label>
+    <label>정렬 기준 흐름<select id="ftSort"></select></label>
+    <label>흐름 계산 종목 수<select id="fN"><option value="60" selected>거래대금 상위 60개</option><option value="100">상위 100개</option><option value="150">상위 150개</option><option value="200">상위 200개</option></select></label>
+    <label>자동 갱신 <span id="everyNote" class="enote"></span><select id="every"><option value="0">끄기</option><option value="15">15초마다</option><option value="30" selected>30초마다</option><option value="60">60초마다</option><option value="90">90초마다</option><option value="120">120초마다</option></select></label>
+    <fieldset class="ftset"><legend>흐름 표시 봉 (최대 6개)</legend><div id="ftbox"></div></fieldset>
+  </div>
+  <div class="ffrow">
+    <span class="fft">흐름 필터</span>
+    <div id="ffbox"></div>
+    <div class="ffbtn"><button type="button" data-a="up">표시 봉 전부 상승</button><button type="button" data-a="dn">표시 봉 전부 하락</button><button type="button" data-a="clr">흐름 필터 해제</button></div>
+    <button class="btn" id="refresh">지금 갱신</button>
+  </div>
+  <div class="pfrow">
+    <span class="fft">흐름 지속률·반등 필터</span>
+    <label>상황<select id="pMode"><option value="">끄기</option><option value="up">상승 지속 (1·3·5·15분 모두 +15 이상)</option><option value="dn">하락 지속 (1·3·5·15분 모두 −15 이하)</option><option value="bD">강한 하락 후 반등 (모두 −40 이하)</option><option value="bU">강한 상승 후 되돌림 (모두 +40 이상)</option></select></label>
+    <label>기준 비율 <input id="pTh" type="range" min="0" max="80" step="5" value="70"> <span id="pThV">70%</span></label>
+    <label>판정 기준<select id="pCrit"><option value="0.2">0.2% 이상 움직임 (수수료 고려)</option><option value="0">방향만 (지금보다 위/아래)</option></select></label>
+    <label>분석 기간<select id="pBars"><option value="300">최근 1분봉 300개 (약 5시간)</option><option value="1000">최근 1분봉 1000개 (약 17시간)</option></select></label>
+    <label class="chk"><input type="checkbox" id="pAuto" checked> 5분마다 자동 계산·기록</label>
+    <button type="button" class="ffbtn-s btn" id="pRun">지금 계산</button>
+    <div id="pNote">15분 뒤 흐름이 이어졌는지, 되돌아갔는지를 과거 데이터로 셉니다. 과거 결과일 뿐 다음 15분을 보장하지 않습니다.</div>
+    <details id="logBox"><summary>누적 기록 보기 (날짜별 통계 · 이 기기에 저장)</summary><div id="logBody"></div><button type="button" id="logClr" class="ffbtn-s">기록 지우기</button></details>
+  </div>
+</section>
+
+<style>
+.grid{--split:64%;display:grid;grid-template-columns:minmax(0,var(--split)) 14px minmax(0,1fr);gap:0 6px;padding-bottom:40px;max-width:none}
+.grid.nodetail{grid-template-columns:minmax(0,1fr)}
+.grid.nodetail #detail,.grid.nodetail #split{display:none}
+#split{cursor:col-resize;display:flex;justify-content:center;touch-action:none;margin-top:28px}
+#split::before{content:"";width:4px;border-radius:2px;background:var(--rule);transition:background .15s}
+#split:hover::before,#split.drag::before{background:var(--teal)}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}#split{display:none}}
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.tbar #count{margin:0}
+#toggleD{border:1px solid var(--rule);background:var(--soft);border-radius:6px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:13px}
+.tbox::-webkit-scrollbar{height:12px;width:12px}
+.tbox::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 55%,transparent);border-radius:6px;border:3px solid var(--bg)}
+.tbox::-webkit-scrollbar-track{background:var(--soft)}
+.tbox{scrollbar-width:auto;scrollbar-color:var(--mute) var(--soft)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 7px;border-bottom:1px solid var(--rule);text-align:end;white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:500;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--bg)}
+th.l,td.l{text-align:start}
+th.sorted{color:var(--teal)}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr.sel{background:var(--soft)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.fl{display:inline-flex;gap:4px}
+.fc{display:inline-block;min-width:42px;text-align:center;font-size:12px;font-weight:600;padding:2px 5px;border-radius:4px}
+.f2u{background:var(--up);color:#fff}.f1u{color:var(--up);background:color-mix(in srgb,var(--up) 14%,transparent)}
+.f0{color:var(--mute);background:var(--soft)}.na{font-weight:400}
+.f1d{color:var(--dn);background:color-mix(in srgb,var(--dn) 14%,transparent)}.f2d{background:var(--dn);color:#fff}
+.fx{margin-top:14px;border-top:1px solid var(--rule);padding-top:10px}
+.fx h3{font-size:14px;margin:0 0 8px;font-weight:600}
+.fx table{font-size:13px}.fx td,.fx th{padding:6px 8px}
+.fbar{display:inline-block;height:8px;border-radius:2px;vertical-align:middle;margin-inline-start:6px}
+.sym{font-weight:600}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--soft);color:var(--mute);margin-inline-start:6px;font-weight:500}
+.tag.hot{background:var(--dn);color:#fff}.tag.cold{background:var(--up);color:#fff}
+#count{font-size:13px;color:var(--mute);margin:0 0 6px}
+.tbox{max-height:70vh;overflow:auto;border-top:2px solid var(--ink)}
+@media(max-width:600px){table{font-size:13px}.scroll .name{position:sticky;inset-inline-start:0;background:var(--bg)}}
+</style>
+<style>
+#detail{border-top:2px solid var(--ink);padding-top:12px}
+#detail h2{font-size:30px}
+#dsub{color:var(--mute);font-size:13px;margin:4px 0 12px}
+#chart{width:100%;height:240px;display:block}
+#rsiChart{width:100%;height:120px;display:block;margin-top:6px}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule);margin-top:14px}
+.dl div{background:var(--bg);padding:10px 12px}
+.dl span{display:block;font-size:12px;color:var(--mute)}
+.dl b{font-weight:600;font-size:16px}
+.tfs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tfs button{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:6px 12px;min-height:36px;cursor:pointer}
+.tfs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{font-size:12px;color:var(--mute);margin-top:12px}
+.empty{color:var(--mute);padding:30px 0}
+</style>
+<section class="wrap grid" id="grid">
+  <div>
+    <div class="tbar"><p id="count">&nbsp;</p><button id="toggleD" type="button">상세 패널 숨기기 (표 넓게 보기)</button></div>
+    <div class="tbox scroll">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"><tr><td class="l empty" colspan="8">시세를 불러오는 중입니다…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div id="split" role="separator" aria-orientation="vertical" aria-label="표와 상세 패널 너비 조절" tabindex="0" title="끌어서 너비 조절 · 더블클릭하면 원래대로"></div>
+  <aside id="detail">
+    <h2 id="dname">Select a Symbol</h2>
+    <p id="dsub">리스트에서 종목을 클릭하면 차트·흐름 분석이 표시됩니다.</p>
+    <div class="tfs" id="dtfs"></div>
+    <svg id="chart" aria-label="가격 차트"></svg>
+    <svg id="rsiChart" aria-label="RSI 차트"></svg>
+    <div class="dl" id="dl"></div>
+    <div class="fx" id="fx"></div>
+    <p class="note">정보 확인용 도구입니다. 매수·매도 추천이 아니며, 선물은 레버리지 때문에 원금 전부를 잃을 수 있습니다.</p>
+  </aside>
+</section>
+
+<style>
+footer{border-top:1px solid var(--rule);padding:18px 20px 30px;color:var(--mute);font-size:13px}
+footer .in{max-width:1240px;margin:0 auto}
+</style>
+<footer><div class="in">
+  데이터: 바이낸스 선물 공개 API (fapi.binance.com). RSI는 선택한 봉 기준 14기간, 거래대금 상위 종목부터 계산합니다. 펀딩비는 다음 정산 예정치이며 8시간마다 정산됩니다. 흐름 점수는 추세·RSI·거래량·펀딩비를 합친 −100~+100 점수로, 단기 매매용으로 분봉에서는 거래량 비중을 높이고 펀딩비 비중을 낮춥니다. '흐름 계산 종목 수'(거래대금 상위 60~200개)와 검색·선택한 종목에 대해 계산하며(계산 종목이 많으면 갱신 주기를 자동으로 늘림), 흐름으로 정렬하면 계산 전 종목은 숨기고, 흐름 열은 '정렬 기준 흐름'에서 고른 봉으로 정렬됩니다.
+</div></footer>
+
+<script>
+{
+const API='https://fapi.binance.com';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const state={flow:{},kc:{},rows:[],sort:{k:'vol',d:-1},sel:null,rsi:{},rsiTf:'1h',dTf:'1h',preset:'vol',timer:null,loading:false};
+
+const cols=[
+  {k:'sym',t:'종목',l:1},
+  {k:'price',t:'현재가'},
+  {k:'flow',t:'흐름'},
+  {k:'ch',t:'24h %'},
+  {k:'vol',t:'거래대금(M)'},
+  {k:'fund',t:'펀딩비 %'},
+  {k:'rsi',t:'RSI'},
+  {k:'range',t:'24h 위치'},
+  {k:'pers',t:'15분 통계'}
+];
+const presets=[
+  {id:'vol',t:'거래대금 상위',f:{},s:{k:'vol',d:-1}},
+  {id:'gain',t:'급등 (+5% 이상)',f:{chMin:5},s:{k:'ch',d:-1}},
+  {id:'loss',t:'급락 (−5% 이하)',f:{chMax:-5},s:{k:'ch',d:1}},
+  {id:'fhot',t:'펀딩비 과열 (롱 쏠림)',f:{fMin:0.03},s:{k:'fund',d:-1}},
+  {id:'fneg',t:'음수 펀딩비 (숏 쏠림)',f:{fMax:-0.01},s:{k:'fund',d:1}},
+  {id:'fup',t:'흐름 상승 순',f:{},s:{k:'flow',d:-1}},
+  {id:'fdn',t:'흐름 하락 순',f:{},s:{k:'flow',d:1}},
+  {id:'p15u',t:'흐름 상승 (15분)',f:{},s:{k:'pers',d:-1},pm:'up'},
+  {id:'p15d',t:'흐름 하락 (15분)',f:{},s:{k:'pers',d:-1},pm:'dn'},
+  {id:'pbD',t:'강한 하락 후 반등',f:{},s:{k:'pers',d:-1},pm:'bD'},
+  {id:'pbU',t:'강한 상승 후 되돌림',f:{},s:{k:'pers',d:-1},pm:'bU'},
+  {id:'os',t:'RSI 과매도 (30 이하)',f:{rMax:30},s:{k:'rsi',d:1}},
+  {id:'ob',t:'RSI 과매수 (70 이상)',f:{rMin:70},s:{k:'rsi',d:-1}}
+];
+const filterIds=['chMin','chMax','fMin','fMax','rMin','rMax'];
+
+function fmtP(p){if(!isFinite(p))return '–';const a=Math.abs(p);const d=a>=1000?2:a>=1?4:a>=0.01?5:7;return p.toLocaleString('en-US',{minimumFractionDigits:Math.min(d,2),maximumFractionDigits:d})}
+const fmtPct=(v,d=2)=>isFinite(v)?(v>0?'+':'')+v.toFixed(d)+'%':'–';
+const cls=v=>v>0?'up':v<0?'dn':'';
+
+async function j(path){
+  const r=await fetch(API+path);
+  if(!r.ok)throw new Error(path.split('?')[0]+' '+r.status);
+  return r.json();
+}
+
+function rsiCalc(closes,n=14){
+  if(closes.length<=n)return NaN;
+  let g=0,l=0;
+  for(let i=1;i<=n;i++){const d=closes[i]-closes[i-1];if(d>0)g+=d;else l-=d}
+  g/=n;l/=n;
+  for(let i=n+1;i<closes.length;i++){const d=closes[i]-closes[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}
+  return l===0?100:100-100/(1+g/l);
+}
+function rsiSeries(closes,n=14){
+  const out=new Array(closes.length).fill(NaN);
+  if(closes.length<=n)return out;
+  let g=0,l=0;
+  for(let i=1;i<=n;i++){const d=closes[i]-closes[i-1];if(d>0)g+=d;else l-=d}
+  g/=n;l/=n;out[n]=l===0?100:100-100/(1+g/l);
+  for(let i=n+1;i<closes.length;i++){const d=closes[i]-closes[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;out[i]=l===0?100:100-100/(1+g/l)}
+  return out;
+}
+
+async function load(){
+  if(state.loading)return;state.loading=true;
+  $('status').textContent='갱신 중…';
+  try{
+    const [info,tick,prem]=await Promise.all([j('/fapi/v1/exchangeInfo'),j('/fapi/v1/ticker/24hr'),j('/fapi/v1/premiumIndex')]);
+    const ok=new Set(info.symbols.filter(s=>s.contractType==='PERPETUAL'&&s.quoteAsset==='USDT'&&s.status==='TRADING').map(s=>s.symbol));
+    const pm=new Map(prem.map(p=>[p.symbol,p]));
+    state.rows=tick.filter(t=>ok.has(t.symbol)).map(t=>{
+      const p=pm.get(t.symbol)||{};const hi=+t.highPrice,lo=+t.lowPrice,last=+t.lastPrice;
+      return {sym:t.symbol,base:t.symbol.replace(/USDT$/,''),price:last,ch:+t.priceChangePercent,vol:+t.quoteVolume/1e6,fund:+p.lastFundingRate*100,next:+p.nextFundingTime,mark:+p.markPrice,hi,lo,range:hi>lo?(last-lo)/(hi-lo)*100:NaN,trades:+t.count};
+    });
+    kpis();render();
+    const d=new Date();
+    $('status').innerHTML='<b>'+state.rows.length+'</b>개 종목 · 마지막 갱신 '+esc(d.toLocaleTimeString('ko-KR'));
+    state.kc={};await loadFlow(($('q').value.trim()?state.rows.filter(r=>r.base.includes($('q').value.trim().toUpperCase())).slice(0,15).map(r=>r.sym):[]));
+    await loadRsi();
+    if(state.sel)detail(state.sel,false);
+  }catch(e){
+    $('status').textContent='불러오기 실패: '+e.message;
+    $('tbody').innerHTML='<tr><td class="l empty" colspan="8">바이낸스 시세를 불러오지 못했습니다. 인터넷 연결을 확인하거나, 이 파일을 Chrome·Safari에서 직접 열었는지 확인하세요. ('+esc(e.message)+')</td></tr>';
+  }finally{state.loading=false}
+}
+
+
+const FTN={'1m':'1분','3m':'3분','5m':'5분','15m':'15분','30m':'30분','1h':'1시간','4h':'4시간'};
+let FTF=['3m','5m','15m','30m','1h'];
+const FF={};
+const FFO=[['','전체'],['up','상승 (+15↑)'],['up2','강한 상승 (+40↑)'],['dn','하락 (−15↓)'],['dn2','강한 하락 (−40↓)']];
+const calcTF=()=>Object.keys(FTN).filter(t=>FTF.includes(t)||FF[t]);
+const ffPass=(sc,c)=>c==='up'?sc>=15:c==='up2'?sc>=40:c==='dn'?sc<=-15:c==='dn2'?sc<=-40:true;
+try{const sv=JSON.parse(localStorage.getItem('bfs_ft2')||'null');if(Array.isArray(sv)&&sv.length&&sv.every(t=>FTN[t]))FTF=sv.slice(0,6)}catch(e){}
+
+function ema(a,n){const k=2/(n+1);const o=[];let e=a[0];for(let i=0;i<a.length;i++){e=i?a[i]*k+e*(1-k):a[0];o.push(e)}return o}
+function atr(h,l,c,n=14){let s=0,cnt=0;for(let i=Math.max(1,c.length-n);i<c.length;i++){s+=Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1]));cnt++}return cnt?s/cnt:NaN}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function flowCalc(k,fund,tf){
+  if(!k||k.length<40)return null;
+  const h=k.map(x=>+x[2]),l=k.map(x=>+x[3]),c=k.map(x=>+x[4]),v=k.map(x=>+x[5]);
+  const n=c.length-1,A=atr(h,l,c)||c[n]*0.001;
+  const e9=ema(c,9),e21=ema(c,21);
+  const trend=0.6*Math.tanh((e9[n]-e21[n])/A/1.5)+0.4*Math.tanh((e21[n]-e21[n-5])/A/2);
+  const r=rsiCalc(c);const rsiP=clamp((r-50)/25,-1,1);
+  const avg=v.slice(n-22,n-2).reduce((s,x)=>s+x,0)/20||1;
+  const vr=(v[n]+v[n-1]+v[n-2])/3/avg;
+  const mv=c[n]-c[n-3];
+  const volP=Math.sign(mv)*Math.tanh(Math.abs(mv)/A)*Math.min(vr,2)/2;
+  const fundP=isFinite(fund)?-Math.tanh(fund/0.05):0;
+  const W=/m$/.test(tf||'')?[0.35,0.25,0.35,0.05]:[0.4,0.25,0.2,0.15];
+  const score=Math.round(100*(W[0]*trend+W[1]*rsiP+W[2]*volP+W[3]*fundP));
+  return {score,trend:Math.round(trend*100),rsi:r,rsiP:Math.round(rsiP*100),vol:Math.round(volP*100),vr,fund:Math.round(fundP*100)};
+}
+const flowLabel=s=>s>=40?'강한 상승':s>=15?'상승':s>-15?'중립':s>-40?'하락':'강한 하락';
+const flowCls=s=>s>=40?'f2u':s>=15?'f1u':s>-15?'f0':s>-40?'f1d':'f2d';
+function flowCell(sym){
+  const f=state.flow[sym];
+  return '<span class="fl">'+FTF.map(t=>{const x=f&&f[t];if(!x)return '<span class="fc f0 na" title="'+FTN[t]+' 계산 전">·</span>';const a=x.score>=15?'▲':x.score<=-15?'▼':'■';return '<span class="fc '+flowCls(x.score)+'" title="'+FTN[t]+': '+flowLabel(x.score)+' ('+(x.score>0?'+':'')+x.score+')">'+a+(x.score>0?'+':'')+x.score+'</span>'}).join('')+'</span>';
+}
+async function loadFlow(extra=[]){
+  const top=[...state.rows].sort((a,b)=>b.vol-a.vol).filter(r=>r.vol>=num('minVol',0)).slice(0,+$('fN').value||60).map(r=>r.sym);
+  const set=[...new Set([...extra,...(state.sel?[state.sel]:[]),...top])];
+  const jobs=[];const TFS=calcTF();set.forEach(s=>TFS.forEach(t=>jobs.push([s,t])));
+  const rowOf=new Map(state.rows.map(r=>[r.sym,r]));
+  let done=0;
+  async function worker(){
+    while(jobs.length){
+      const [s,t]=jobs.shift();
+      try{const k=await j('/fapi/v1/klines?symbol='+s+'&interval='+t+'&limit=99');state.kc[s+'|'+t]=k;const f=flowCalc(k,rowOf.get(s)?.fund,t);if(f){(state.flow[s]=state.flow[s]||{})[t]=f}}catch(e){}
+      if(++done%30===0)render();
+    }
+  }
+  await Promise.all(Array.from({length:8},worker));
+  render();
+}
+
+async function loadRsi(){
+  const tf=$('tf').value;
+  if(state.rsiTf!==tf){state.rsi={};state.rsiTf=tf}
+  const top=[...state.rows].sort((a,b)=>b.vol-a.vol).filter(r=>r.vol>=num('minVol',0)).slice(0,Math.max(80,+$('fN').value||60));
+  let done=0;
+  const queue=top.map(r=>r.sym);
+  async function worker(){
+    while(queue.length){
+      const s=queue.shift();
+      try{const k=state.kc[s+'|'+tf]||await j('/fapi/v1/klines?symbol='+s+'&interval='+tf+'&limit=99');state.rsi[s]=rsiCalc(k.map(x=>+x[4]))}catch(e){}
+      done++;if(done%10===0)render()
+    }
+  }
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  render();
+}
+
+
+const PTF=['1m','3m','5m','15m'],PLIMS={'300':{'1m':300,'3m':165,'5m':125,'15m':85},'1000':{'1m':1000,'3m':400,'5m':270,'15m':135}},PH=15,PWIN=60,Q=900000;
+state.pers=null;state.persBusy=false;
+// state codes: U strong up(all>=40) u up(all>=15) D strong down d down ''
+const stCode=sc=>sc.every(x=>x>=40)?'U':sc.every(x=>x>=15)?'u':sc.every(x=>x<=-40)?'D':sc.every(x=>x<=-15)?'d':'';
+function persCalc(K,fund){
+  const m1=K['1m'];if(!m1||m1.length<120)return null;
+  const last=m1.length-2;const ct={},ptr={};PTF.forEach(t=>{ct[t]=K[t].map(x=>+x[6]);ptr[t]=-1});
+  const stAt=i=>{const T=+m1[i][6];const sc=[];
+    for(const t of PTF){const a=ct[t];let p=ptr[t];while(p+1<a.length&&a[p+1]<=T)p++;ptr[t]=p;
+      if(p+1<PWIN)return null;const f=flowCalc(K[t].slice(p+1-PWIN,p+1),fund,t);if(!f)return null;sc.push(f.score)}
+    return stCode(sc)};
+  const marks=[];
+  for(let i=40;i<=last-PH;i++){const T=+m1[i][6]+1;if(T%Q)continue; // 15분 정각에 끝난 봉만 (겹침 없는 표본)
+    const st=stAt(i);if(st===null)continue;
+    marks.push([T/Q,st,Math.round(((+m1[i+PH][4])/(+m1[i][4])-1)*1e4)])}
+  return {cur:stAt(last)||'',marks};
+}
+// 통계: recs = [[st,bp],...]
+const pTh=()=>$('pCrit').value==='0'?0:20;
+const isUp=s=>s==='u'||s==='U',isDn=s=>s==='d'||s==='D';
+function agg(recs){const th=pTh();const o={base:{n:0,u:0,d:0},up:{n:0,c:0,r:0},dn:{n:0,c:0,r:0},U:{n:0,c:0,r:0},D:{n:0,c:0,r:0}};
+  const U=bp=>th?bp>=th:bp>0,Dn=bp=>th?bp<=-th:bp<0;
+  for(const [st,bp] of recs){o.base.n++;if(U(bp))o.base.u++;if(Dn(bp))o.base.d++;
+    const put=(k,sg)=>{const x=o[k];x.n++;if(sg>0?U(bp):Dn(bp))x.c++;if(sg>0?Dn(bp):U(bp))x.r++};
+    if(isUp(st))put('up',1);if(isDn(st))put('dn',-1);if(st==='U')put('U',1);if(st==='D')put('D',-1)}
+  return o}
+const rt=(a,b)=>b?a/b:NaN,pct=v=>isFinite(v)?Math.round(v*100)+'%':'–';
+// 모드별 지표: 지속(c) 또는 되돌림(r), 비교할 평소 값
+const PM={up:{k:'up',m:'c',b:'u',t:'상승 지속',st:isUp},dn:{k:'dn',m:'c',b:'d',t:'하락 지속',st:isDn},bD:{k:'D',m:'r',b:'u',t:'강한 하락 후 반등',st:s=>s==='D'},bU:{k:'U',m:'r',b:'d',t:'강한 상승 후 되돌림',st:s=>s==='U'}};
+const mRate=(A,m)=>{const d=PM[m];return rt(A[d.k][d.m],A[d.k].n)},mBase=(A,m)=>rt(A.base[PM[m].b],A.base.n);
+function persRecs(P,sym){const out=[];for(const s in P.sym){if(sym&&s!==sym)continue;for(const x of P.sym[s].marks)out.push([x[1],x[2]])}return out}
+async function loadPers(){
+  if(state.persBusy)return;state.persBusy=true;
+  const top=[...state.rows].sort((a,b)=>b.vol-a.vol).filter(r=>r.vol>=num('minVol',0)).slice(0,+$('fN').value||60);
+  const rowOf=new Map(state.rows.map(r=>[r.sym,r]));
+  if(!top.length){state.persBusy=false;$('pNote').innerHTML='종목 목록을 불러오는 중… 잠시 후 계산합니다.';setTimeout(loadPers,2000);return}
+  const LIM=PLIMS[$('pBars').value]||PLIMS['300'];
+  const jobs=top.map(r=>r.sym);const res={};let done=0;
+  $('pNote').innerHTML='지속률 계산 중… 0 / '+jobs.length;
+  async function worker(){while(jobs.length){const s=jobs.shift();
+    try{const K={};for(const t of PTF)K[t]=await j('/fapi/v1/klines?symbol='+s+'&interval='+t+'&limit='+LIM[t]);const o=persCalc(K,rowOf.get(s)?.fund);if(o)res[s]=o}catch(e){}
+    done++;if(done%5===0)$('pNote').innerHTML='지속률 계산 중… '+done+' / '+top.length}}
+  await Promise.all(Array.from({length:6},worker));
+  state.pers={sym:res,at:new Date(),N:top.length,bars:$('pBars').value};
+  logSave(res);
+  state.persBusy=false;persNote();logUI();render();
+}
+function persNote(){
+  const P=state.pers;if(!P)return;const A=agg(persRecs(P));
+  const cnt=f=>Object.values(P.sym).filter(x=>f(x.cur)).length;
+  const line=m=>{const d=PM[m],x=A[d.k],v=mRate(A,m),b=mBase(A,m),other=d.m==='c'?x.r:x.c;
+    return '<b>'+d.t+' '+pct(v)+'</b> vs 평소 '+pct(b)+(isFinite(v)&&b>0?' → <b>'+(v/b).toFixed(1)+'배</b>':'')+' <span style="opacity:.8">('+(d.m==='c'?'반대로 간 경우 ':'계속 간 경우 ')+pct(rt(other,x.n))+' · 표본 '+x.n+'번 · 지금 '+cnt(d.st)+'개 종목)</span>'};
+  const crit=pTh()?'15분 뒤 0.2% 이상 움직였는지':'15분 뒤 방향만 (지금보다 위/아래)';
+  $('pNote').innerHTML='<b>최근 '+(P.bars==='1000'?'약 17시간':'약 5시간')+' · '+P.N+'개 종목 묶음 · '+P.at.toTimeString().slice(0,5)+' 계산</b> · 기준: '+crit+'<br>'+
+    ['up','dn','bD','bU'].map(line).join('<br>')+
+    '<br><span style="opacity:.8">표본은 15분 정각마다 하나씩만 셉니다(겹침 없음). "평소" = 흐름과 상관없이 같은 기준으로 잰 비율. 배수가 1보다 클수록 그 상황이 실제로 도움이 됐다는 뜻입니다. 과거 결과일 뿐 다음 15분을 보장하지 않습니다.</span>';
+}
+function persPass(r){
+  const m=$('pMode').value;if(!m)return true;const P=state.pers;if(!P)return false;
+  const o=P.sym[r.sym];if(!o||!PM[m].st(o.cur))return false;
+  return mRate(agg(persRecs(P)),m)>=+$('pTh').value/100;
+}
+function persSymRate(sym){const P=state.pers;const o=P&&P.sym[sym];if(!o||!o.cur)return NaN;
+  const m=$('pMode').value||(isUp(o.cur)?'up':'dn');if(!PM[m].st(o.cur))return NaN;return mRate(agg(persRecs(P,sym)),m)}
+function persCell(sym){
+  const P=state.pers;const o=P&&P.sym[sym];if(!o)return '<span style="color:var(--mute)">·</span>';
+  const badge={U:'▲강',u:'▲',D:'▼강',d:'▼'}[o.cur];
+  if(!badge)return '<span style="color:var(--mute)" title="지금은 1·3·5·15분 흐름 방향이 엇갈림">중립</span>';
+  const m=$('pMode').value||(isUp(o.cur)?'up':'dn');const cls=isUp(o.cur)?'up':'dn';
+  if(!PM[m].st(o.cur))return '<span class="pc '+cls+'">'+badge+'</span>';
+  const A=agg(persRecs(P,sym)),x=A[PM[m].k],v=mRate(A,m);
+  return '<span class="pc weak" title="참고용: 이 종목만의 최근 '+PM[m].t+' 비율 (표본 '+x.n+'번)">'+'<span class="'+cls+'">'+badge+'</span> '+pct(v)+'<small>'+x.n+'번</small>'+(x.n>=30?'<span class="ok">충분</span>':'<span class="lo">참고</span>')+'</span>';
+}
+// ---- 누적 기록 (이 기기 브라우저에 저장) ----
+const LOGK='bfs_plog1';
+function logLoad(){try{return JSON.parse(localStorage.getItem(LOGK)||'{}')}catch(e){return {}}}
+const dayOf=q=>{const d=new Date(q*Q-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function logSave(res){
+  const L=logLoad();
+  for(const s in res)for(const [q,st,bp] of res[s].marks){const dk=dayOf(q);((L[dk]=L[dk]||{})[s]=L[dk][s]||{})[q]=st+','+bp}
+  const days=Object.keys(L).sort();while(days.length>30)delete L[days.shift()];
+  try{localStorage.setItem(LOGK,JSON.stringify(L))}catch(e){const d=Object.keys(L).sort();if(d.length>1){delete L[d[0]];try{localStorage.setItem(LOGK,JSON.stringify(L))}catch(_){}}}
+}
+function logUI(){
+  const L=logLoad();const days=Object.keys(L).sort().reverse();
+  if(!days.length){$('logBody').innerHTML='<p class="lognote">아직 기록이 없습니다. 지속률을 계산할 때마다 자동으로 쌓입니다.</p>';return}
+  const recsOf=dk=>{const out=[];for(const s in L[dk])for(const q in L[dk][s]){const [st,bp]=L[dk][s][q].split(',');out.push([st,+bp])}return out};
+  const all=[];const rows=days.map(dk=>{const r=recsOf(dk);all.push(...r);return [dk,agg(r)]});
+  rows.unshift(['전체 ('+days.length+'일)',agg(all)]);
+  const cell=(A,m)=>{const x=A[PM[m].k],v=mRate(A,m),b=mBase(A,m);if(!x.n)return '<td>–</td>';
+    const k=isFinite(v)&&b>0?v/b:NaN;return '<td'+(x.n<30?' class="weak"':'')+'><b>'+pct(v)+'</b> <small>평소 '+pct(b)+(isFinite(k)?' · '+k.toFixed(1)+'배':'')+' · '+x.n+'번</small></td>'};
+  $('logBody').innerHTML='<div class="scroll"><table class="logt"><thead><tr><th class="l">날짜</th><th>표본</th><th>상승 지속</th><th>하락 지속</th><th>강한 하락 후 반등</th><th>강한 상승 후 되돌림</th></tr></thead><tbody>'+
+    rows.map(([dk,A],i)=>'<tr'+(i===0?' class="tot"':'')+'><td class="l">'+dk+'</td><td>'+A.base.n.toLocaleString()+'</td>'+['up','dn','bD','bU'].map(m=>cell(A,m)).join('')+'</tr>').join('')+
+    '</tbody></table></div><p class="lognote">기준: '+(pTh()?'15분 뒤 0.2% 이상':'15분 뒤 방향만')+' · 15분 정각마다 종목당 하나씩 센 표본이라 여러 번 계산해도 중복되지 않습니다 · 이 기기의 이 브라우저에만 저장됩니다 (PC와 휴대폰은 따로) · 최근 30일 보관 · 흐린 칸은 표본 30번 미만</p>';
+}
+function kpis(){
+  const r=state.rows;if(!r.length)return;
+  const up=r.filter(x=>x.ch>0).length,dn=r.filter(x=>x.ch<0).length;
+  const mx=r.reduce((a,b)=>b.ch>a.ch?b:a),mn=r.reduce((a,b)=>b.ch<a.ch?b:a);
+  const liq=r.filter(x=>x.vol>=20);const af=liq.reduce((s,x)=>s+x.fund,0)/(liq.length||1);
+  $('k1').textContent=r.length;
+  $('k2').innerHTML='<span class="up">'+up+'</span> / <span class="dn">'+dn+'</span>';
+  $('k2s').textContent=up>dn?'상승 종목이 더 많음':up<dn?'하락 종목이 더 많음':'비슷함';
+  $('k3').innerHTML='<span class="up">'+esc(fmtPct(mx.ch))+'</span>';$('k3s').textContent=mx.sym;
+  $('k4').innerHTML='<span class="dn">'+esc(fmtPct(mn.ch))+'</span>';$('k4s').textContent=mn.sym;
+  $('k5').textContent=fmtPct(af,4);$('k5s').textContent='거래대금 2천만 USDT 이상 '+liq.length+'개 기준';
+}
+
+function num(id,def){const v=$(id).value.trim();return v===''?def:+v}
+
+const addX=r=>{const f=state.flow[r.sym];return {...r,rsi:state.rsi[r.sym],pers:persSymRate(r.sym),flow:(()=>{const t=$('ftSort').value||FTF[0];return f&&f[t]?f[t].score:NaN})()}};
+function filtered(){
+  const q=$('q').value.trim().toUpperCase();
+  const mv=num('minVol',0),c1=num('chMin',-1e9),c2=num('chMax',1e9),f1=num('fMin',-1e9),f2=num('fMax',1e9),r1=num('rMin',null),r2=num('rMax',null);
+  if(q)return state.rows.filter(r=>r.base.includes(q)||r.sym.includes(q)).map(addX);
+  return state.rows.filter(r=>{
+    if(r.vol<mv||r.ch<c1||r.ch>c2||r.fund<f1||r.fund>f2)return false;
+    for(const t in FF){if(!FF[t])continue;const x=state.flow[r.sym]&&state.flow[r.sym][t];if(!x||!ffPass(x.score,FF[t]))return false}
+    if(!persPass(r))return false;
+    if(r1!==null||r2!==null){const v=state.rsi[r.sym];if(!isFinite(v))return false;if(r1!==null&&v<r1)return false;if(r2!==null&&v>r2)return false}
+    return true;
+  }).map(addX);
+}
+
+function render(){
+  const {k,d}=state.sort;
+  $('thead').innerHTML=cols.map(c=>'<th class="'+(c.l?'l name ':'')+(c.k===k?'sorted':'')+'" data-k="'+c.k+'">'+(c.k==='flow'?'흐름 '+FTF.map(t=>FTN[t]).join(' · '):c.t)+(c.k===k?(d<0?' ▼':' ▲'):'')+'</th>').join('');
+  let base=filtered();const hid=k==='flow'?base.filter(r=>!isFinite(r.flow)).length:0;if(k==='flow')base=base.filter(r=>isFinite(r.flow));
+  const rows=base.sort((a,b)=>{const x=a[k],y=b[k];if(k==='sym')return d*x.localeCompare(y);const fx=isFinite(x),fy=isFinite(y);if(!fx||!fy)return fx===fy?0:fx?-1:1;return d*(x-y)});
+  $('count').textContent=(hid?'흐름 계산 전 '+hid+'개 숨김 · ':'')+($('q').value.trim()?'검색 결과 '+rows.length+'개 (검색 중에는 다른 필터를 적용하지 않습니다)':rows.length+'개 종목이 조건에 맞습니다'+(Object.values(FF).some(Boolean)?' (흐름 필터는 흐름이 계산된 거래대금 상위 '+$('fN').value+'개 종목 안에서 적용)':''));
+  if(!rows.length){$('tbody').innerHTML='<tr><td class="l empty" colspan="9">'+(persEmpty()||'조건에 맞는 종목이 없습니다. 필터를 넓혀 보세요.')+'</td></tr>';return}
+  $('tbody').innerHTML=rows.slice(0,300).map(r=>{
+    const ft=r.fund>=0.05?'<span class="tag hot">과열</span>':r.fund<=-0.03?'<span class="tag cold">숏</span>':'';
+    const rv=r.rsi,rt=isFinite(rv)?(rv>=70?' dn':rv<=30?' up':''):'';
+    return '<tr data-s="'+esc(r.sym)+'"'+(r.sym===state.sel?' class="sel"':'')+'>'+
+      '<td class="l name"><span class="sym">'+esc(r.base)+'</span></td>'+
+      '<td>'+esc(fmtP(r.price))+'</td>'+
+      '<td>'+flowCell(r.sym)+'</td>'+
+      '<td class="'+cls(r.ch)+'">'+esc(fmtPct(r.ch))+'</td>'+
+      '<td>'+esc(r.vol>=100?r.vol.toFixed(0):r.vol.toFixed(1))+'</td>'+
+      '<td class="'+cls(r.fund)+'">'+esc(fmtPct(r.fund,4))+ft+'</td>'+
+      '<td class="'+rt.trim()+'">'+(isFinite(rv)?rv.toFixed(1):'<span style="color:var(--mute)">·</span>')+'</td>'+
+      '<td>'+(isFinite(r.range)?r.range.toFixed(0)+'%':'–')+'</td>'+
+      '<td>'+persCell(r.sym)+'</td></tr>';
+  }).join('');
+}
+
+function line(svg,vals,opt){
+  const w=svg.clientWidth||600,h=svg.clientHeight||200,p={l:8,r:58,t:10,b:18};
+  const v=vals.filter(isFinite);if(!v.length){svg.innerHTML='';return}
+  const mn=opt.min??Math.min(...v),mx=opt.max??Math.max(...v),span=mx-mn||1;
+  const X=i=>p.l+i*(w-p.l-p.r)/(vals.length-1||1),Y=x=>p.t+(1-(x-mn)/span)*(h-p.t-p.b);
+  let d='';vals.forEach((x,i)=>{if(isFinite(x))d+=(d?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1)});
+  let g='';
+  (opt.guides||[mn,mn+span/2,mx]).forEach(gv=>{g+='<line x1="'+p.l+'" x2="'+(w-p.r)+'" y1="'+Y(gv)+'" y2="'+Y(gv)+'" stroke="var(--rule)"/><text x="'+(w-p.r+6)+'" y="'+(Y(gv)+4)+'" font-size="11" fill="var(--mute)">'+esc(opt.fmt(gv))+'</text>'});
+  const last=vals[vals.length-1];
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);
+  svg.innerHTML=g+(opt.area?'<path d="'+d+'L'+X(vals.length-1)+' '+(h-p.b)+'L'+X(0)+' '+(h-p.b)+'Z" fill="var(--teal)" opacity=".08"/>':'')+'<path d="'+d+'" fill="none" stroke="'+opt.color+'" stroke-width="1.6"/>'+(isFinite(last)?'<circle cx="'+X(vals.length-1)+'" cy="'+Y(last)+'" r="3" fill="'+opt.color+'"/>':'')+(opt.label?'<text x="'+p.l+'" y="'+(h-4)+'" font-size="11" fill="var(--mute)">'+esc(opt.label)+'</text>':'');
+}
+
+function draw(){const L=state.last;if(!L)return;
+  line($('chart'),L.closes,{color:'var(--teal)',area:1,fmt:fmtP,label:L.lbl});
+  line($('rsiChart'),L.rs,{color:'var(--ink)',min:0,max:100,guides:[30,70],fmt:v=>'RSI '+v});}
+const dtfs=[['1m','1분'],['3m','3분'],['5m','5분'],['15m','15분'],['1h','1시간'],['4h','4시간'],['1d','1일']];
+async function detail(sym,scroll=true){
+  state.sel=sym;render();
+  const r=state.rows.find(x=>x.sym===sym);if(!r)return;
+  $('dname').textContent=r.base+' / USDT 무기한';
+  $('dsub').textContent='현재가 '+fmtP(r.price)+' · 24h '+fmtPct(r.ch)+' · 마크가격 '+fmtP(r.mark);
+  $('dtfs').innerHTML=dtfs.map(([v,t])=>'<button data-tf="'+v+'"'+(v===state.dTf?' class="on"':'')+'>'+t+'</button>').join('');
+  if(scroll&&innerWidth<900)$('detail').scrollIntoView({behavior:'smooth'});
+  try{
+    const [k,oi,ls]=await Promise.all([
+      j('/fapi/v1/klines?symbol='+sym+'&interval='+state.dTf+'&limit=120'),
+      j('/fapi/v1/openInterest?symbol='+sym).catch(()=>null),
+      j('/futures/data/globalLongShortAccountRatio?symbol='+sym+'&period=1h&limit=1').catch(()=>null)
+    ]);
+    if(state.sel!==sym)return;
+    const closes=k.map(x=>+x[4]);
+    const rs=rsiSeries(closes);
+    const lbl={'1m':'1분봉 120개 (2시간)','3m':'3분봉 120개 (6시간)','5m':'5분봉 120개 (10시간)','15m':'15분봉 120개 (30시간)','1h':'1시간봉 120개 (약 5일)','4h':'4시간봉 120개 (약 20일)','1d':'일봉 120개 (약 4개월)'}[state.dTf];
+    state.last={closes,rs,lbl};draw();
+    const oiV=oi?+oi.openInterest*r.price/1e6:NaN;
+    const l=ls&&ls[0]?ls[0]:null;
+    const lastR=rs[rs.length-1];
+    const items=[
+      ['RSI(14) · '+dtfs.find(x=>x[0]===state.dTf)[1],isFinite(lastR)?lastR.toFixed(1)+(lastR>=70?' 과매수권':lastR<=30?' 과매도권':''):'–'],
+      ['펀딩비 (다음 정산)',fmtPct(r.fund,4)],
+      ['다음 펀딩 정산',isFinite(r.next)?new Date(r.next).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'–'],
+      ['미결제약정',isFinite(oiV)?oiV.toFixed(1)+'M USDT':'–'],
+      ['계정 롱/숏 비율 (1h)',l?(+l.longAccount*100).toFixed(1)+'% / '+(+l.shortAccount*100).toFixed(1)+'%':'–'],
+      ['24h 거래대금',r.vol.toFixed(1)+'M USDT'],
+      ['24h 고가 / 저가',fmtP(r.hi)+' / '+fmtP(r.lo)],
+      ['24h 범위 내 위치',isFinite(r.range)?r.range.toFixed(0)+'% (0%=저가, 100%=고가)':'–']
+    ];
+    $('dl').innerHTML=items.map(([a,b])=>'<div><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>').join('');
+    if(!(state.flow[sym]&&state.flow[sym]['1h'])){await loadFlow([sym]);if(state.sel!==sym)return}
+    const F=state.flow[sym]||{};
+    const sg=v=>(v>0?'+':'')+v;
+    $('fx').innerHTML='<h3>흐름 점수 구성 (−100 ~ +100)</h3><div class="scroll"><table><thead><tr><th class="l">봉</th><th>흐름</th><th>추세</th><th>RSI</th><th>거래량</th><th>펀딩비</th></tr></thead><tbody>'+
+      FTF.map(t=>{const x=F[t];if(!x)return '<tr><td class="l">'+FTN[t]+'</td><td colspan="5">데이터 부족</td></tr>';
+        return '<tr><td class="l">'+FTN[t]+'</td><td><span class="fc '+flowCls(x.score)+'">'+sg(x.score)+' '+flowLabel(x.score)+'</span></td><td class="'+cls(x.trend)+'">'+sg(x.trend)+'</td><td class="'+cls(x.rsiP)+'">'+sg(x.rsiP)+' <small>('+x.rsi.toFixed(0)+')</small></td><td class="'+cls(x.vol)+'">'+sg(x.vol)+' <small>(×'+x.vr.toFixed(1)+')</small></td><td class="'+cls(x.fund)+'">'+sg(x.fund)+'</td></tr>'}).join('')+
+      '</tbody></table></div><p class="note">비중: 분봉은 추세 35%·RSI 25%·거래량 35%·펀딩비 5%, 1시간·4시간봉은 추세 40%·RSI 25%·거래량 20%·펀딩비 15%. 추세: 9·21 지수이동평균의 간격과 기울기 · RSI: 50 기준 위아래 · 거래량: 최근 3개 봉의 거래량 배수와 가격 방향 · 펀딩비: 롱 쏠림(양수)이면 감점, 숏 쏠림(음수)이면 가점. 지금까지의 데이터로 계산한 현재 흐름 점수이며, 앞으로의 가격을 예측하거나 보장하지 않습니다.</p>';
+  }catch(e){$('dl').innerHTML='<div><span>오류</span><b>'+esc(e.message)+'</b></div>'}
+}
+
+function applyPreset(id){
+  const p=presets.find(x=>x.id===id);state.preset=id;
+  filterIds.forEach(f=>$(f).value=p.f[f]??'');
+  state.sort={...p.s};
+  if($('pMode').value!==(p.pm||'')){$('pMode').value=p.pm||'';$('pMode').dispatchEvent(new Event('change'))}
+  $('presets').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));
+  render();
+}
+
+$('presets').innerHTML=presets.map(p=>'<button data-p="'+p.id+'"'+(p.id==='vol'?' class="on"':'')+'>'+p.t+'</button>').join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b)applyPreset(b.dataset.p)});
+$('thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th)return;const k=th.dataset.k;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:k==='sym'?1:-1};render()});
+$('tbody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(tr)detail(tr.dataset.s)});
+$('dtfs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&state.sel){state.dTf=b.dataset.tf;detail(state.sel,false)}});
+['q','minVol',...filterIds].forEach(id=>$(id).addEventListener('input',()=>{$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));render()}));
+$('tf').addEventListener('change',()=>{state.rsi={};render();loadRsi()});
+$('refresh').addEventListener('click',load);
+$('qx').addEventListener('click',()=>{$('q').value='';render();$('q').focus()});
+let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(async()=>{const q=$('q').value.trim().toUpperCase();if(!q)return;const miss=state.rows.filter(r=>r.base.includes(q)&&!isFinite(state.rsi[r.sym])).slice(0,15);for(const r of miss){try{const k=await j('/fapi/v1/klines?symbol='+r.sym+'&interval='+$('tf').value+'&limit=99');state.rsi[r.sym]=rsiCalc(k.map(x=>+x[4]))}catch(e){}}await loadFlow(state.rows.filter(r=>r.base.includes(q)&&!state.flow[r.sym]).slice(0,15).map(r=>r.sym));render();const m=filtered();if(m.length===1)detail(m[0].sym,false)},400)});
+function minEvery(){const req=(+$('fN').value||60)*calcTF().length;const need=Math.ceil(req*60/1000);return [15,30,45,60,90,120,180].find(x=>x>=need)||180}
+function setTimer(){clearInterval(state.timer);const pick=+$('every').value;const m=minEvery();const n=pick?Math.max(pick,m):0;
+  $('everyNote').textContent=pick&&n>pick?'· 실제 '+n+'초 (계산량 때문에 자동 조정)':'';
+  if(n)state.timer=setInterval(load,n*1000)}
+$('fN').addEventListener('change',()=>{setTimer();$('count').textContent='흐름 계산 중…';loadFlow().then(()=>loadRsi())});
+$('every').addEventListener('change',setTimer);
+function ftUI(){
+  $('ftbox').innerHTML=Object.keys(FTN).map(t=>'<label><input type="checkbox" value="'+t+'"'+(FTF.includes(t)?' checked':'')+'> '+FTN[t]+'</label>').join('');
+  const cur=$('ftSort').value;$('ftSort').innerHTML=FTF.map(t=>'<option value="'+t+'">'+FTN[t]+'</option>').join('');
+  $('ftSort').value=FTF.includes(cur)?cur:(FTF.includes('15m')?'15m':FTF[0]);
+}
+$('ftbox').addEventListener('change',e=>{
+  const on=[...$('ftbox').querySelectorAll('input:checked')].map(x=>x.value);
+  if(on.length>6){e.target.checked=false;return}
+  if(!on.length){e.target.checked=true;return}
+  FTF=Object.keys(FTN).filter(t=>on.includes(t));
+  try{localStorage.setItem('bfs_ft2',JSON.stringify(FTF))}catch(_){}
+  ftUI();setTimer();render();loadFlow(state.sel?[state.sel]:[]).then(()=>{if(state.sel)detail(state.sel,false)});
+});
+$('ftSort').addEventListener('change',render);
+ftUI();
+function ffUI(){
+  $('ffbox').innerHTML=Object.keys(FTN).map(t=>'<label>'+FTN[t]+'<select data-t="'+t+'"'+(FF[t]?' class="on"':'')+'>'+FFO.map(([v,n])=>'<option value="'+v+'"'+((FF[t]||'')===v?' selected':'')+'>'+n+'</option>').join('')+'</select></label>').join('');
+}
+function ffChanged(){
+  ffUI();setTimer();$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));render();
+  const need=Object.keys(FF).filter(t=>FF[t]);
+  if(need.some(t=>!state.rows.slice(0,5).length||!Object.values(state.flow).some(f=>f[t]))){$('count').textContent='흐름 계산 중…';loadFlow()}
+}
+$('ffbox').addEventListener('change',e=>{const t=e.target.dataset.t;if(!t)return;FF[t]=e.target.value;if(!FF[t])delete FF[t];ffChanged()});
+document.querySelector('.ffbtn').addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;
+  Object.keys(FF).forEach(k=>delete FF[k]);
+  if(a!=='clr')FTF.forEach(t=>FF[t]=a);
+  ffChanged()});
+ffUI();
+
+function persEmpty(){const m=$('pMode').value;if(!m)return '';const P=state.pers;if(!P)return state.persBusy?'계산 중입니다…':'계산하면 표시됩니다.';
+  const A=agg(persRecs(P)),v=mRate(A,m),th=+$('pTh').value;
+  if(!(v*100>=th))return '지금 시장의 "'+PM[m].t+'" 비율은 '+pct(v)+'(평소 '+pct(mBase(A,m))+', 표본 '+A[PM[m].k].n+'번)로 기준 '+th+'%보다 낮아서 표시할 종목이 없습니다. 기준을 낮추거나 판정 기준·분석 기간을 바꾸면 볼 수 있어요.';
+  return '지금 "'+PM[m].t+'" 상황인 종목이 없습니다.'}
+function pSched(){clearInterval(state.pTimer);try{localStorage.setItem('bfs_pauto',$('pAuto').checked?'1':'0')}catch(_){}
+  if($('pMode').value||$('pAuto').checked){if(!state.pers||Date.now()-state.pers.at>3e5)loadPers();state.pTimer=setInterval(loadPers,3e5)}}
+try{if(localStorage.getItem('bfs_pauto')==='0')$('pAuto').checked=false;const b=localStorage.getItem('bfs_pbars');if(b)$('pBars').value=b}catch(_){}
+$('pTh').addEventListener('input',()=>{$('pThV').textContent=$('pTh').value+'%';render()});
+$('pCrit').addEventListener('change',()=>{persNote();logUI();render()});
+$('pBars').addEventListener('change',()=>{try{localStorage.setItem('bfs_pbars',$('pBars').value)}catch(_){}loadPers()});
+$('pAuto').addEventListener('change',pSched);
+$('pMode').addEventListener('change',()=>{$('pMode').classList.toggle('on',!!$('pMode').value);pSched();persNote();render()});
+$('pRun').addEventListener('click',loadPers);
+$('logClr').addEventListener('click',()=>{try{localStorage.removeItem(LOGK)}catch(_){}logUI()});
+logUI();pSched();
+
+{const g=$('grid'),sp=$('split');
+ const setS=v=>{v=Math.max(35,Math.min(85,v));g.style.setProperty('--split',v+'%');try{localStorage.setItem('bfs_split',v)}catch(_){}};
+ try{const v=+localStorage.getItem('bfs_split');if(v)setS(v);if(localStorage.getItem('bfs_nod')==='1'){g.classList.add('nodetail');$('toggleD').textContent='상세 패널 보이기'}}catch(_){}
+ sp.addEventListener('pointerdown',e=>{sp.setPointerCapture(e.pointerId);sp.classList.add('drag');
+   const mv=ev=>{const r=g.getBoundingClientRect();setS((ev.clientX-r.left)/r.width*100)};
+   const up=()=>{sp.classList.remove('drag');sp.removeEventListener('pointermove',mv);sp.removeEventListener('pointerup',up);draw()};
+   sp.addEventListener('pointermove',mv);sp.addEventListener('pointerup',up)});
+ sp.addEventListener('dblclick',()=>{setS(64);draw()});
+ sp.addEventListener('keydown',e=>{const cur=parseFloat(getComputedStyle(g).getPropertyValue('--split'))||64;if(e.key==='ArrowLeft')setS(cur-3);if(e.key==='ArrowRight')setS(cur+3)});
+ $('toggleD').addEventListener('click',()=>{const on=g.classList.toggle('nodetail');$('toggleD').textContent=on?'상세 패널 보이기':'상세 패널 숨기기 (표 넓게 보기)';try{localStorage.setItem('bfs_nod',on?'1':'0')}catch(_){}if(!on)draw()});
+ $('tbody').addEventListener('click',()=>{if(g.classList.contains('nodetail')){g.classList.remove('nodetail');$('toggleD').textContent='상세 패널 숨기기 (표 넓게 보기)';try{localStorage.setItem('bfs_nod','0')}catch(_){}}});
+}
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+try{const s=JSON.parse(localStorage.getItem('bfs')||'{}');['q','minVol','tf','every','fN',...filterIds].forEach(id=>{if(s[id]!=null)$(id).value=s[id]})}catch(e){}
+addEventListener('beforeunload',()=>{try{const s={};['q','minVol','tf','every','fN',...filterIds].forEach(id=>s[id]=$(id).value);localStorage.setItem('bfs',JSON.stringify(s))}catch(e){}});
+render();load();setTimer();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
