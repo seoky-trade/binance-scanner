@@ -1042,8 +1042,11 @@ try{const s=JSON.parse(localStorage.getItem('bfs')||'{}');['q','minVol','tf','ev
 addEventListener('beforeunload',()=>{try{const s={};['q','minVol','tf','every','fN',...filterIds].forEach(id=>s[id]=$(id).value);localStorage.setItem('bfs',JSON.stringify(s))}catch(e){}});
 // 새로고침해도 마지막으로 고른 필터 버튼을 다시 적용 (직접 필터를 고친 경우에는 그 값 유지)
 let savedP='vol';try{const v=localStorage.getItem('bfs_preset');if(v!=null)savedP=v}catch(_){}
-if(savedP&&savedP!=='vol')$('presets').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===savedP));else if(!savedP)$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));
-render();Promise.resolve(load()).finally(()=>{if(savedP&&savedP!=='vol'&&presets.some(x=>x.id===savedP))applyPreset(savedP)});setTimer();
+const P0=savedP&&savedP!=='vol'?presets.find(x=>x.id===savedP):null;
+// 첫 화면부터 그 버튼의 조건으로 그리도록(잠깐 다른 목록이 떴다 사라지지 않게) 값만 먼저 맞추고, 계산은 시세를 불러온 뒤 시작
+if(P0){filterIds.forEach(f=>$(f).value=P0.f[f]??'');state.sort={...P0.s};$('tMode').value=P0.tm||'';$('pMode').value=P0.pm||'';$('tMode').classList.toggle('on',!!$('tMode').value);trendNote();candUI()}
+if(P0)$('presets').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===savedP));else if(!savedP)$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+render();Promise.resolve(load()).finally(()=>{if(P0){$('tMode').value='';$('pMode').value='';applyPreset(savedP)}});setTimer();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
