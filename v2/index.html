@@ -186,14 +186,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     </div></details>
     <div id="tNote" class="tnote">각 봉의 저점(하락은 고점)을 하나의 직선으로 이었을 때, 선이 올라가는(내려가는) 방향이고 저점들이 선에 가깝게 붙어 있을수록 점수가 1에 가깝습니다. 15·5·3분봉 모두 기준 이상이고 현재가가 선 위(아래)에 있는 종목을 점수 순으로 최대 20개 보여 줍니다. 켜 두면 5분마다 다시 계산합니다.</div>
     <div class="crow"><span class="fft">후보 5 (모의) 설정</span>
-      <label>방향<select id="cDir"><option value="1" selected>상승 (롱)</option><option value="-1">하락 (숏)</option></select></label>
-      <label>시작 목록<select id="cSrc"><option value="strong" selected>단기 추세 상승 (강)</option><option value="trend">추세 상승 (저점 상승)</option><option value="flow">흐름 상승 순</option><option value="vol">거래대금 상위</option><option value="gain">급등 (+5% 이상)</option><option value="bounce">강한 하락 후 반등</option><option value="fneg">음수 펀딩비 (숏 쏠림)</option></select></label>
-      <label class="chk" id="cFl"><input type="checkbox" id="cF" checked> <span id="cFt">최근 2시간 흐름 모두 상승일 때만</span></label>
-      <label>익절 방식<select id="cM"><option value="fix" selected>목표 1개 전량 익절</option><option value="split">분할 익절 (2%에 절반, 5%에 나머지)</option><option value="trail">추적 익절 (2% 이후 최고 지점에서 1% 되돌림)</option></select></label>
-      <label id="cTl">목표<select id="cT"><option value="2" selected>2%</option><option value="3">3%</option><option value="4">4%</option><option value="5">5%</option></select></label>
-      <label>손절 방식<select id="cSM"><option value="fix" selected>고정 손절 전량</option><option value="split">분할 손절 (1%에 절반, 2%에 나머지)</option><option value="be">본전 이동 (1% 유리해지면 손절선을 본전으로)</option></select></label>
-      <label id="cSl">손절<select id="cS"><option value="1" selected>1%</option><option value="1.5">1.5%</option><option value="2">2%</option></select></label>
-      <label>최대 보유<select id="cH"><option value="60">1시간</option><option value="120" selected>2시간</option><option value="240">4시간</option></select></label>
+      <label>방향<select id="cDir" autocomplete="off"><option value="1" selected>상승 (롱)</option><option value="-1">하락 (숏)</option></select></label>
+      <label>시작 목록<select id="cSrc" autocomplete="off"><option value="strong" selected>단기 추세 상승 (강)</option><option value="trend">추세 상승 (저점 상승)</option><option value="flow">흐름 상승 순</option><option value="vol">거래대금 상위</option><option value="gain">급등 (+5% 이상)</option><option value="bounce">강한 하락 후 반등</option><option value="fneg">음수 펀딩비 (숏 쏠림)</option></select></label>
+      <label class="chk" id="cFl"><input type="checkbox" id="cF" checked autocomplete="off"> <span id="cFt">최근 2시간 흐름 모두 상승일 때만</span></label>
+      <label>익절 방식<select id="cM" autocomplete="off"><option value="fix" selected>목표 1개 전량 익절</option><option value="split">분할 익절 (2%에 절반, 5%에 나머지)</option><option value="trail">추적 익절 (2% 이후 최고 지점에서 1% 되돌림)</option></select></label>
+      <label id="cTl">목표<select id="cT" autocomplete="off"><option value="2" selected>2%</option><option value="3">3%</option><option value="4">4%</option><option value="5">5%</option></select></label>
+      <label>손절 방식<select id="cSM" autocomplete="off"><option value="fix" selected>고정 손절 전량</option><option value="split">분할 손절 (1%에 절반, 2%에 나머지)</option><option value="be">본전 이동 (1% 유리해지면 손절선을 본전으로)</option></select></label>
+      <label id="cSl">손절<select id="cS" autocomplete="off"><option value="1" selected>1%</option><option value="1.5">1.5%</option><option value="2">2%</option></select></label>
+      <label>최대 보유<select id="cH" autocomplete="off"><option value="60">1시간</option><option value="120" selected>2시간</option><option value="240">4시간</option></select></label>
     </div>
     <div id="cBox" class="cbox"></div>
     <details id="pBox"><summary>모의 매매 기록 보기 (후보가 뜰 때 현재가로 진입했다고 가정한 결과 · 이 기기에 저장)</summary><div id="pBody"></div><button type="button" id="pClr" class="ffbtn-s">모의 기록 지우기</button></details>
@@ -705,7 +705,7 @@ function flow2h(k,fund,t){if(!k||k.length<41)return null;const nb=Math.min(F2N[t
 function h1Dir(k){if(!k||k.length<2)return null;const a=k[k.length-2],b=k[k.length-1],sg=x=>Math.sign(+x[4]-+x[1]);
   const dir=sg(a)===sg(b)?sg(a):0;return {dir,s:[sg(a),sg(b)],ch:(+b[4]/+a[1]-1)*100}}
 async function loadCand(){
-  const src=$('cSrc').value;if(state.candBusy||(needTrend()&&!state.trend))return;state.candBusy=true;const C=cCfg();
+  const src=$('cSrc').value;if(state.candBusy){state.candAgain=true;return}if(needTrend()&&!state.trend)return;state.candBusy=true;state.candAgain=false;const C=cCfg();
   const d=C.d,pool=candPool(src,d).slice(0,10),fOn=$('cF').checked;
   $('cBox').innerHTML='<small>후보 계산 중… ('+srcName(src,d)+' '+pool.length+'개 확인)</small>';
   const rowOf=new Map(state.rows.map(r=>[r.sym,r]));const out=[];
@@ -721,6 +721,7 @@ async function loadCand(){
   out.sort((a,b)=>(b.st.ev-a.st.ev)||(b.sc-a.sc));const list=out.slice(0,5);list.forEach((c,i)=>c.rank=i+1);
   state.cand={list,map:new Map(list.map(c=>[c.sym,c])),at:new Date(),C,pool:pool.length,src,fOn};state.candBusy=false;
   paperAdd(list,C,src);candUI();render();paperFill();
+  if(state.candAgain){state.candAgain=false;loadCand()}
 }
 const pc=v=>isFinite(v)?Math.round(v*100)+'%':'–',sgn=v=>isFinite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'–';
 function lvls(px,C){const dd=C.d||1,f=v=>fmtP(px*(1+dd*v/100));
@@ -983,6 +984,11 @@ function tSched(){clearInterval(state.tTimer);$('tMode').classList.toggle('on',!
   if($('tMode').value==='c5'&&!needTrend()){loadCand();state.tTimer=setInterval(loadCand,3e5);return}
   if($('tMode').value){if(!state.trend||Date.now()-state.trend.at>2.9e5||state.trend.mv!==+$('tVol').value)loadTrend();state.tTimer=setInterval(loadTrend,3e5)}}
 $('tMode').addEventListener('change',()=>{tSched();trendNote();candUI();render();if($('tMode').value==='c5'&&(state.trend||!needTrend())&&!state.cand)loadCand()});
+// 후보 5 설정은 이 기기에 저장해 두고 다음에 열 때 그대로 복원
+const CIDS=['cDir','cSrc','cM','cT','cSM','cS','cH','cF'];
+try{const s=JSON.parse(localStorage.getItem('bfs_cand')||'{}');CIDS.forEach(id=>{if(s[id]==null)return;const e=$(id);if(e.type==='checkbox')e.checked=!!s[id];else if([...e.options].some(o=>o.value===s[id]))e.value=s[id]})}catch(_){}
+const cSave=()=>{try{const s={};CIDS.forEach(id=>{const e=$(id);s[id]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem('bfs_cand',JSON.stringify(s))}catch(_){}};
+CIDS.forEach(id=>$(id).addEventListener('change',cSave));
 const cLab=()=>{const d=+$('cDir').value;[...$('cSrc').options].forEach(o=>o.textContent=srcName(o.value,d));$('cFt').textContent='최근 2시간 흐름 모두 '+(d>0?'상승':'하락')+'일 때만 (1·3·5·15분·1시간)'};cLab();
 $('cDir').addEventListener('change',()=>{cLab();if($('tMode').value==='c5')loadCand()});
 const cVis=()=>{$('cTl').style.display=$('cM').value==='fix'?'':'none';$('cSl').style.display=$('cSM').value==='split'?'none':'';$('cFl').style.display=$('cSrc').value==='bounce'?'none':''};cVis();
