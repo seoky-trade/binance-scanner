@@ -159,7 +159,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   </div>
   <div class="pfrow">
     <details class="adv"><summary class="fft">흐름 지속률·반등 세부 설정</summary><div class="advb">
-    <label>상황<select id="pMode"><option value="">끄기</option><option value="up">상승 지속 (1·3·5·15분 모두 +15 이상)</option><option value="dn">하락 지속 (1·3·5·15분 모두 −15 이하)</option><option value="bD">강한 하락 후 반등 (모두 −40 이하)</option><option value="bU">강한 상승 후 되돌림 (모두 +40 이상)</option></select></label>
+    <label>상황<select id="pMode" autocomplete="off"><option value="">끄기</option><option value="up">상승 지속 (1·3·5·15분 모두 +15 이상)</option><option value="dn">하락 지속 (1·3·5·15분 모두 −15 이하)</option><option value="bD">강한 하락 후 반등 (모두 −40 이하)</option><option value="bU">강한 상승 후 되돌림 (모두 +40 이상)</option></select></label>
     <label>기준 비율 <input id="pTh" type="range" min="0" max="80" step="5" value="70"> <span id="pThV">70%</span></label>
     <label>판정 기준<select id="pCrit"><option value="0.2">0.2% 이상 움직임 (수수료 고려)</option><option value="0">방향만 (지금보다 위/아래)</option></select></label>
     <label>분석 기간<select id="pBars"><option value="300">최근 1분봉 300개 (약 5시간)</option><option value="1000">최근 1분봉 1000개 (약 17시간)</option></select></label>
@@ -171,7 +171,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   </div>
   <div class="pfrow" id="trow">
     <details class="adv"><summary class="fft">추세 · 단기 추세(강) 세부 설정</summary><div class="advb">
-    <label>추세<select id="tMode"><option value="">끄기</option><option value="up">추세 상승 (저점이 올라가는 종목)</option><option value="dn">추세 하락 (고점이 내려가는 종목)</option><option value="su">단기 추세 상승 (강)</option><option value="sd">단기 추세 하락 (강)</option><option value="rv">되돌림 후보 (과열)</option><option value="c5">후보 5 (모의)</option></select></label>
+    <label>추세<select id="tMode" autocomplete="off"><option value="">끄기</option><option value="up">추세 상승 (저점이 올라가는 종목)</option><option value="dn">추세 하락 (고점이 내려가는 종목)</option><option value="su">단기 추세 상승 (강)</option><option value="sd">단기 추세 하락 (강)</option><option value="rv">되돌림 후보 (과열)</option><option value="c5">후보 5 (모의)</option></select></label>
     <label>추세선 점수 ≥ <input id="tR2" type="range" min="0.5" max="0.9" step="0.05" value="0.6"> <span id="tR2V" class="tv">0.60</span></label>
     <label>최소 거래대금<select id="tVol"><option value="1">1백만 USDT</option><option value="3">3백만</option><option value="5" selected>5백만</option><option value="10">1천만</option><option value="20">2천만</option></select></label>
     <label>봉 개수 15분<input id="tN15" type="number" min="4" max="40" value="6" class="tn"></label>
@@ -930,7 +930,7 @@ async function detail(sym,scroll=true){
 }
 
 function applyPreset(id){
-  const p=presets.find(x=>x.id===id);state.preset=id;
+  const p=presets.find(x=>x.id===id);if(!p)return;state.preset=id;try{localStorage.setItem('bfs_preset',id)}catch(_){}
   filterIds.forEach(f=>$(f).value=p.f[f]??'');
   state.sort={...p.s};
   if($('tMode').value!==(p.tm||'')){$('tMode').value=p.tm||'';$('tMode').dispatchEvent(new Event('change'))}
@@ -944,7 +944,7 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(
 $('thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th)return;const k=th.dataset.k;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:k==='sym'?1:-1};render()});
 $('tbody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-s]');if(tr)detail(tr.dataset.s)});
 $('dtfs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&state.sel){state.dTf=b.dataset.tf;detail(state.sel,false)}});
-['q','minVol',...filterIds].forEach(id=>$(id).addEventListener('input',()=>{$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));render()}));
+['q','minVol',...filterIds].forEach(id=>$(id).addEventListener('input',()=>{$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));if(id!=='q')try{localStorage.setItem('bfs_preset','')}catch(_){}render()}));
 $('tf').addEventListener('change',()=>{state.rsi={};render();loadRsi()});
 $('refresh').addEventListener('click',load);
 $('qx').addEventListener('click',()=>{$('q').value='';render();$('q').focus()});
@@ -1040,7 +1040,10 @@ gradeUI();
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 try{const s=JSON.parse(localStorage.getItem('bfs')||'{}');['q','minVol','tf','every','fN',...filterIds].forEach(id=>{if(s[id]!=null)$(id).value=s[id]})}catch(e){}
 addEventListener('beforeunload',()=>{try{const s={};['q','minVol','tf','every','fN',...filterIds].forEach(id=>s[id]=$(id).value);localStorage.setItem('bfs',JSON.stringify(s))}catch(e){}});
-render();load();setTimer();
+// 새로고침해도 마지막으로 고른 필터 버튼을 다시 적용 (직접 필터를 고친 경우에는 그 값 유지)
+let savedP='vol';try{const v=localStorage.getItem('bfs_preset');if(v!=null)savedP=v}catch(_){}
+if(savedP&&savedP!=='vol')$('presets').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===savedP));else if(!savedP)$('presets').querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+render();Promise.resolve(load()).finally(()=>{if(savedP&&savedP!=='vol'&&presets.some(x=>x.id===savedP))applyPreset(savedP)});setTimer();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
