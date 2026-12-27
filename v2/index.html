@@ -87,6 +87,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .pc{font-variant-numeric:tabular-nums;white-space:nowrap}
 .pc.weak{color:var(--mute)}
 #logBox{flex-basis:100%;font-size:13px}
+.tn{width:64px!important;font-size:14px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);min-height:38px}
+.tv{font-weight:700;color:var(--teal);min-width:36px;display:inline-block}
+#tR2{width:130px;accent-color:var(--teal)}
+.tnote{font-size:13px;color:var(--mute);flex-basis:100%}
+.tnote b{color:var(--ink)}
+#trow select.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,var(--bg));font-weight:600}
+.tc{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+.tc small{color:var(--mute)}
 #logBox summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
 .logt{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
 .logt th,.logt td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:right;white-space:nowrap}
@@ -138,6 +146,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <button type="button" class="ffbtn-s btn" id="pRun">지금 계산</button>
     <div id="pNote">15분 뒤 흐름이 이어졌는지, 되돌아갔는지를 과거 데이터로 셉니다. 과거 결과일 뿐 다음 15분을 보장하지 않습니다.</div>
     <details id="logBox"><summary>누적 기록 보기 (날짜별 통계 · 이 기기에 저장)</summary><div id="logBody"></div><button type="button" id="logClr" class="ffbtn-s">기록 지우기</button></details>
+  </div>
+  <div class="pfrow" id="trow">
+    <span class="fft">추세 필터 (저점·고점 추세선)</span>
+    <label>추세<select id="tMode"><option value="">끄기</option><option value="up">추세 상승 (저점이 올라가는 종목)</option><option value="dn">추세 하락 (고점이 내려가는 종목)</option></select></label>
+    <label>추세선 점수 ≥ <input id="tR2" type="range" min="0.5" max="0.9" step="0.05" value="0.6"> <span id="tR2V" class="tv">0.60</span></label>
+    <label>최소 거래대금<select id="tVol"><option value="1">1백만 USDT</option><option value="3">3백만</option><option value="5" selected>5백만</option><option value="10">1천만</option><option value="20">2천만</option></select></label>
+    <label>봉 개수 15분<input id="tN15" type="number" min="4" max="40" value="6" class="tn"></label>
+    <label>5분<input id="tN5" type="number" min="6" max="60" value="30" class="tn"></label>
+    <label>3분<input id="tN3" type="number" min="6" max="60" value="40" class="tn"></label>
+    <label class="chk"><input type="checkbox" id="tStrict"> 봉 개수만큼 연속으로 저점 상승(고점 하락)도 요구</label>
+    <button type="button" class="ffbtn-s btn" id="tRun">지금 계산</button>
+    <div id="tNote" class="tnote">각 봉의 저점(하락은 고점)을 하나의 직선으로 이었을 때, 선이 올라가는(내려가는) 방향이고 저점들이 선에 가깝게 붙어 있을수록 점수가 1에 가깝습니다. 15·5·3분봉 모두 기준 이상이고 현재가가 선 위(아래)에 있는 종목을 점수 순으로 최대 20개 보여 줍니다. 켜 두면 5분마다 다시 계산합니다.</div>
   </div>
 </section>
 
@@ -243,7 +263,8 @@ const cols=[
   {k:'fund',t:'펀딩비 %'},
   {k:'rsi',t:'RSI'},
   {k:'range',t:'24h 위치'},
-  {k:'pers',t:'15분 통계'}
+  {k:'pers',t:'15분 통계'},
+  {k:'trend',t:'추세선 점수 15·5·3분'}
 ];
 const presets=[
   {id:'vol',t:'거래대금 상위',f:{},s:{k:'vol',d:-1}},
@@ -257,6 +278,8 @@ const presets=[
   {id:'p15d',t:'흐름 하락 (15분)',f:{},s:{k:'pers',d:-1},pm:'dn'},
   {id:'pbD',t:'강한 하락 후 반등',f:{},s:{k:'pers',d:-1},pm:'bD'},
   {id:'pbU',t:'강한 상승 후 되돌림',f:{},s:{k:'pers',d:-1},pm:'bU'},
+  {id:'tup',t:'추세 상승 (저점 상승)',f:{},s:{k:'trend',d:-1},tm:'up'},
+  {id:'tdn',t:'추세 하락 (고점 하락)',f:{},s:{k:'trend',d:-1},tm:'dn'},
   {id:'os',t:'RSI 과매도 (30 이하)',f:{rMax:30},s:{k:'rsi',d:1}},
   {id:'ob',t:'RSI 과매수 (70 이상)',f:{rMin:70},s:{k:'rsi',d:-1}}
 ];
@@ -477,6 +500,50 @@ function logUI(){
     rows.map(([dk,A],i)=>'<tr'+(i===0?' class="tot"':'')+'><td class="l">'+dk+'</td><td>'+A.base.n.toLocaleString()+'</td>'+['up','dn','bD','bU'].map(m=>cell(A,m)).join('')+'</tr>').join('')+
     '</tbody></table></div><p class="lognote">기준: '+(pTh()?'15분 뒤 0.2% 이상':'15분 뒤 방향만')+' · 15분 정각마다 종목당 하나씩 센 표본이라 여러 번 계산해도 중복되지 않습니다 · 이 기기의 이 브라우저에만 저장됩니다 (PC와 휴대폰은 따로) · 최근 30일 보관 · 흐린 칸은 표본 30번 미만</p>';
 }
+
+// ---- 추세 필터: 저점(상승)·고점(하락) 추세선 ----
+state.trend=null;state.trendBusy=false;
+const TTF=['15m','5m','3m'],TTN={'15m':'tN15','5m':'tN5','3m':'tN3'};
+const tN=t=>Math.max(4,Math.min(60,Math.round(+$(TTN[t]).value)||({'15m':6,'5m':30,'3m':40})[t]));
+function trendOne(k,N,dir){ // 끝난 봉만 사용
+  const b=k.slice(0,-1),n=b.length;if(n<N+1)return null;
+  const s=b.map(x=>+x[dir>0?3:2]),C=b.map(x=>+x[4]);
+  const y=s.slice(n-N),xm=(N-1)/2,ym=y.reduce((a,v)=>a+v,0)/N;let sxy=0,sxx=0,syy=0;
+  y.forEach((v,i)=>{sxy+=(i-xm)*(v-ym);sxx+=(i-xm)**2;syy+=(v-ym)**2});
+  const slope=sxy/sxx,r2=syy?sxy*sxy/(sxx*syy):0,line=ym+slope*(N-1-xm);
+  const better=(a,p)=>dir>0?a>p:a<p;let st=0;for(let i=n-1;i>0&&better(s[i],s[i-1]);i--)st++;
+  let hc=0;for(let i=n-N;i<n;i++)if(better(s[i],s[i-1]))hc++;
+  const okDir=dir>0?slope>0:slope<0,okPos=dir>0?C[n-1]>=line:C[n-1]<=line;
+  return {r2:okDir&&okPos?r2:0,raw:r2,okDir,okPos,st,hc,N,move:(C[n-1]/C[n-N-1]-1)*100};
+}
+async function loadTrend(){
+  if(state.trendBusy)return;
+  if(!state.rows.length){$('tNote').innerHTML='종목 목록을 불러오는 중… 잠시 후 계산합니다.';setTimeout(loadTrend,2000);return}
+  state.trendBusy=true;const mv=+$('tVol').value||5;
+  const list=state.rows.filter(r=>r.vol>=mv).map(r=>r.sym);const Ns={};TTF.forEach(t=>Ns[t]=tN(t));
+  const res={};let done=0;const jobs=[...list];$('tNote').innerHTML='추세 계산 중… 0 / '+list.length;
+  async function worker(){while(jobs.length){const s=jobs.shift();
+    try{const o={u:{},d:{}};for(const t of TTF){const k=await j('/fapi/v1/klines?symbol='+s+'&interval='+t+'&limit='+Math.min(99,Ns[t]+3));o.u[t]=trendOne(k,Ns[t],1);o.d[t]=trendOne(k,Ns[t],-1)}res[s]=o}catch(e){}
+    if(++done%20===0)$('tNote').innerHTML='추세 계산 중… '+done+' / '+list.length}}
+  await Promise.all(Array.from({length:8},worker));
+  state.trend={sym:res,at:new Date(),n:list.length,mv,Ns};state.trendBusy=false;
+  trendNote();render();
+  const top=state.rows.filter(trendPass).map(r=>r.sym);if(top.length)loadFlow(top.slice(0,20)).then(()=>loadRsi&&render());
+}
+function trendSide(sym){const T=state.trend;const m=$('tMode').value;const o=T&&T.sym[sym];if(!o)return null;return o[m==='dn'?'d':'u']}
+function trendOk(o){if(!o)return false;const th=+$('tR2').value,st=$('tStrict').checked;
+  return TTF.every(t=>o[t]&&o[t].r2>=th&&(!st||o[t].st>=o[t].N))}
+function trendPass(r){const m=$('tMode').value;if(!m)return true;const T=state.trend;if(!T||r.vol<T.mv)return false;return trendOk(trendSide(r.sym))}
+function trendScore(sym){const m=$('tMode').value||'up';const T=state.trend;const o=T&&T.sym[sym]&&T.sym[sym][m==='dn'?'d':'u'];if(!o||!TTF.every(t=>o[t]))return NaN;return TTF.reduce((a,t)=>a+o[t].r2,0)/3}
+function trendCell(sym){const T=state.trend;if(!T||!T.sym[sym])return '<span style="color:var(--mute)">·</span>';
+  const m=$('tMode').value||'up',o=T.sym[sym][m==='dn'?'d':'u'];if(!TTF.every(t=>o[t]))return '–';
+  const ok=trendOk(o);return '<span class="tc'+(ok?' '+(m==='dn'?'dn':'up'):'')+'" title="'+TTF.map(t=>FTN[t]+': 점수 '+o[t].r2.toFixed(2)+', '+(m==='dn'?'고점 하락':'저점 상승')+' '+o[t].hc+'/'+o[t].N+'봉, 연속 '+o[t].st+'봉, '+(o[t].move>=0?'+':'')+o[t].move.toFixed(2)+'%').join(' · ')+'">'+
+    TTF.map(t=>o[t].r2.toFixed(2)).join(' / ')+' <small>'+(m==='dn'?'고점↓':'저점↑')+' '+TTF.map(t=>o[t].hc+'/'+o[t].N).join(' ')+'</small></span>'}
+function trendNote(){const T=state.trend;if(!T)return;const th=+$('tR2').value;
+  const cnt=d=>Object.values(T.sym).filter(o=>{const x=o[d];return TTF.every(t=>x[t]&&x[t].r2>=th&&(!$('tStrict').checked||x[t].st>=x[t].N))}).length;
+  $('tNote').innerHTML='<b>'+T.at.toTimeString().slice(0,5)+' 계산</b> · 거래대금 '+T.mv+'백만 USDT 이상 '+T.n+'개 종목 · 봉 개수 15분 '+T.Ns['15m']+' · 5분 '+T.Ns['5m']+' · 3분 '+T.Ns['3m']+' · 점수 '+th.toFixed(2)+' 이상: <b>추세 상승 '+cnt('u')+'개 · 추세 하락 '+cnt('d')+'개</b><br>점수 = 저점(하락은 고점)들이 하나의 직선에 얼마나 반듯하게 놓였는지 (0~1). 표의 "저점↑ 21/30"은 30봉 중 21봉이 직전 봉보다 저점이 높았다는 뜻입니다. 거래대금이 작은 종목은 호가가 얇아 체결이 불리하고 모양이 쉽게 만들어질 수 있습니다. 짧은 추세는 몇 분 만에 바뀌므로 매매 추천이 아닙니다.'}
+function trendEmpty(){const m=$('tMode').value;if(!m||$('q').value.trim())return '';if(!state.trend)return state.trendBusy?'추세 계산 중입니다…':'추세를 계산하면 표시됩니다.';
+  return '지금 조건(점수 '+(+$('tR2').value).toFixed(2)+' 이상, 거래대금 '+state.trend.mv+'백만 이상)에 맞는 추세 '+(m==='up'?'상승':'하락')+' 종목이 없습니다. 점수 기준이나 최소 거래대금을 낮추거나 봉 개수를 줄여 보세요.'}
 function kpis(){
   const r=state.rows;if(!r.length)return;
   const up=r.filter(x=>x.ch>0).length,dn=r.filter(x=>x.ch<0).length;
@@ -492,11 +559,12 @@ function kpis(){
 
 function num(id,def){const v=$(id).value.trim();return v===''?def:+v}
 
-const addX=r=>{const f=state.flow[r.sym];return {...r,rsi:state.rsi[r.sym],pers:persSymRate(r.sym),flow:(()=>{const t=$('ftSort').value||FTF[0];return f&&f[t]?f[t].score:NaN})()}};
+const addX=r=>{const f=state.flow[r.sym];return {...r,rsi:state.rsi[r.sym],pers:persSymRate(r.sym),trend:trendScore(r.sym),flow:(()=>{const t=$('ftSort').value||FTF[0];return f&&f[t]?f[t].score:NaN})()}};
 function filtered(){
   const q=$('q').value.trim().toUpperCase();
   const mv=num('minVol',0),c1=num('chMin',-1e9),c2=num('chMax',1e9),f1=num('fMin',-1e9),f2=num('fMax',1e9),r1=num('rMin',null),r2=num('rMax',null);
   if(q)return state.rows.filter(r=>r.base.includes(q)||r.sym.includes(q)).map(addX);
+  if($('tMode').value)return state.rows.filter(trendPass).map(addX);
   return state.rows.filter(r=>{
     if(r.vol<mv||r.ch<c1||r.ch>c2||r.fund<f1||r.fund>f2)return false;
     for(const t in FF){if(!FF[t])continue;const x=state.flow[r.sym]&&state.flow[r.sym][t];if(!x||!ffPass(x.score,FF[t]))return false}
@@ -512,7 +580,8 @@ function render(){
   let base=filtered();const hid=k==='flow'?base.filter(r=>!isFinite(r.flow)).length:0;if(k==='flow')base=base.filter(r=>isFinite(r.flow));
   const rows=base.sort((a,b)=>{const x=a[k],y=b[k];if(k==='sym')return d*x.localeCompare(y);const fx=isFinite(x),fy=isFinite(y);if(!fx||!fy)return fx===fy?0:fx?-1:1;return d*(x-y)});
   $('count').textContent=(hid?'흐름 계산 전 '+hid+'개 숨김 · ':'')+($('q').value.trim()?'검색 결과 '+rows.length+'개 (검색 중에는 다른 필터를 적용하지 않습니다)':rows.length+'개 종목이 조건에 맞습니다'+(Object.values(FF).some(Boolean)?' (흐름 필터는 흐름이 계산된 거래대금 상위 '+$('fN').value+'개 종목 안에서 적용)':''));
-  if(!rows.length){$('tbody').innerHTML='<tr><td class="l empty" colspan="9">'+(persEmpty()||'조건에 맞는 종목이 없습니다. 필터를 넓혀 보세요.')+'</td></tr>';return}
+  if(!rows.length){$('tbody').innerHTML='<tr><td class="l empty" colspan="10">'+(trendEmpty()||persEmpty()||'조건에 맞는 종목이 없습니다. 필터를 넓혀 보세요.')+'</td></tr>';return}
+  if($('tMode').value&&!$('q').value.trim()){rows.splice(20);$('count').textContent='추세 '+($('tMode').value==='up'?'상승':'하락')+' 종목 '+rows.length+'개 (점수 높은 순, 최대 20개 · 거래대금 '+$('tVol').value+'백만 USDT 이상 · 다른 필터는 적용하지 않음)'}
   $('tbody').innerHTML=rows.slice(0,300).map(r=>{
     const ft=r.fund>=0.05?'<span class="tag hot">과열</span>':r.fund<=-0.03?'<span class="tag cold">숏</span>':'';
     const rv=r.rsi,rt=isFinite(rv)?(rv>=70?' dn':rv<=30?' up':''):'';
@@ -525,7 +594,8 @@ function render(){
       '<td class="'+cls(r.fund)+'">'+esc(fmtPct(r.fund,4))+ft+'</td>'+
       '<td class="'+rt.trim()+'">'+(isFinite(rv)?rv.toFixed(1):'<span style="color:var(--mute)">·</span>')+'</td>'+
       '<td>'+(isFinite(r.range)?r.range.toFixed(0)+'%':'–')+'</td>'+
-      '<td>'+persCell(r.sym)+'</td></tr>';
+      '<td>'+persCell(r.sym)+'</td>'+
+      '<td>'+trendCell(r.sym)+'</td></tr>';
   }).join('');
 }
 
@@ -592,6 +662,7 @@ function applyPreset(id){
   const p=presets.find(x=>x.id===id);state.preset=id;
   filterIds.forEach(f=>$(f).value=p.f[f]??'');
   state.sort={...p.s};
+  if($('tMode').value!==(p.tm||'')){$('tMode').value=p.tm||'';$('tMode').dispatchEvent(new Event('change'))}
   if($('pMode').value!==(p.pm||'')){$('pMode').value=p.pm||'';$('pMode').dispatchEvent(new Event('change'))}
   $('presets').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));
   render();
@@ -658,6 +729,14 @@ $('pMode').addEventListener('change',()=>{$('pMode').classList.toggle('on',!!$('
 $('pRun').addEventListener('click',loadPers);
 $('logClr').addEventListener('click',()=>{try{localStorage.removeItem(LOGK)}catch(_){}logUI()});
 logUI();pSched();
+
+function tSched(){clearInterval(state.tTimer);$('tMode').classList.toggle('on',!!$('tMode').value);
+  if($('tMode').value){if(!state.trend||Date.now()-state.trend.at>2.9e5||state.trend.mv!==+$('tVol').value)loadTrend();state.tTimer=setInterval(loadTrend,3e5)}}
+$('tMode').addEventListener('change',()=>{tSched();trendNote();render()});
+$('tR2').addEventListener('input',()=>{$('tR2V').textContent=(+$('tR2').value).toFixed(2);trendNote();render()});
+$('tStrict').addEventListener('change',()=>{trendNote();render()});
+['tVol','tN15','tN5','tN3'].forEach(id=>$(id).addEventListener('change',()=>{if($('tMode').value)loadTrend()}));
+$('tRun').addEventListener('click',loadTrend);
 
 {const g=$('grid'),sp=$('split');
  const setS=v=>{v=Math.max(35,Math.min(85,v));g.style.setProperty('--split',v+'%');try{localStorage.setItem('bfs_split',v)}catch(_){}};
