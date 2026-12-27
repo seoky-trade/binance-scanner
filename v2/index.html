@@ -111,6 +111,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .cbox th.l,.cbox td.l{text-align:left}.cbox small{color:var(--mute)}
 .rk{display:inline-block;min-width:22px;height:22px;line-height:22px;border-radius:11px;background:var(--teal);color:#fff;text-align:center;font-weight:700}
 #pBox{flex-basis:100%;font-size:13px}#pBox summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+#btBox{flex-basis:100%;font-size:13px}#btBox summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.btc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0 8px}.btc select{font-size:14px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);min-height:38px}
+#btRun{border:1px solid var(--teal);background:var(--teal);color:#fff;border-radius:6px;padding:6px 14px;min-height:38px;cursor:pointer;font-size:14px}#btRun:disabled{opacity:.5;cursor:default}
+#btOut table{border-collapse:collapse;width:100%;margin:6px 0}#btOut th,#btOut td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}#btOut th.l,#btOut td.l{text-align:left}
+#btOut tr.me td{font-weight:700;background:var(--soft)}#btOut small{color:var(--mute)}
 #pClr{border:1px solid var(--rule);background:var(--soft);border-radius:6px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:13px}
 .tnote b{color:var(--ink)}
 #trow select.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,var(--bg));font-weight:600}
@@ -190,6 +195,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <label>시작 목록<select id="cSrc" autocomplete="off"><option value="strong" selected>단기 추세 상승 (강)</option><option value="trend">추세 상승 (저점 상승)</option><option value="flow">흐름 상승 순</option><option value="vol">거래대금 상위</option><option value="gain">급등 (+5% 이상)</option><option value="bounce">강한 하락 후 반등</option><option value="fneg">음수 펀딩비 (숏 쏠림)</option></select></label>
       <label class="chk" id="cFl"><input type="checkbox" id="cF" checked autocomplete="off"> <span id="cFt">최근 2시간 흐름 모두 상승일 때만</span></label>
       <label class="chk" id="cLl"><input type="checkbox" id="cL" checked autocomplete="off"> <span id="cLt">3·5분 저점 + 1분 반등일 때만</span></label>
+      <label class="chk" id="cBl"><input type="checkbox" id="cB" autocomplete="off"> <span id="cBt">BTC도 같은 방향일 때만 (15분 흐름·1시간 가격)</span></label>
+      <label>단위<select id="cU" autocomplete="off"><option value="pct" selected>% (고정)</option><option value="atr">ATR 배수 (15분봉)</option></select></label>
       <label>익절 방식<select id="cM" autocomplete="off"><option value="fix" selected>목표 1개 전량 익절</option><option value="split">분할 익절 (2%에 절반, 5%에 나머지)</option><option value="trail">추적 익절 (2% 이후 최고 지점에서 1% 되돌림)</option></select></label>
       <label id="cTl">목표<select id="cT" autocomplete="off"><option value="2" selected>2%</option><option value="3">3%</option><option value="4">4%</option><option value="5">5%</option></select></label>
       <label>손절 방식<select id="cSM" autocomplete="off"><option value="fix" selected>고정 손절 전량</option><option value="split">분할 손절 (1%에 절반, 2%에 나머지)</option><option value="be">본전 이동 (1% 유리해지면 손절선을 본전으로)</option></select></label>
@@ -197,6 +204,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <label>최대 보유<select id="cH" autocomplete="off"><option value="60">1시간</option><option value="120" selected>2시간</option><option value="240">4시간</option></select></label>
     </div>
     <div id="cBox" class="cbox"></div>
+    <details id="btBox"><summary>신호 백테스트 (과거 며칠 데이터로 지금 설정을 검증)</summary>
+      <div class="btc"><label>종목<select id="btN" autocomplete="off"><option value="20">거래대금 상위 20개</option><option value="30" selected>상위 30개</option><option value="50">상위 50개</option></select></label>
+      <label>기간<select id="btD" autocomplete="off"><option value="1">최근 1일</option><option value="3" selected>최근 3일</option><option value="7">최근 7일</option></select></label>
+      <button type="button" id="btRun" class="ffbtn-s">백테스트 실행</button> <span id="btSt" class="lognote"></span></div>
+      <div id="btOut"></div></details>
     <details id="pBox"><summary>모의 매매 기록 보기 (후보가 뜰 때 현재가로 진입했다고 가정한 결과 · 이 기기에 저장)</summary><div id="pBody"></div><button type="button" id="pClr" class="ffbtn-s">모의 기록 지우기</button></details>
     <details id="gBox"><summary>단기 추세 (강) 채점 기록 보기 (걸린 종목의 15·30·60분 뒤 결과 · 이 기기에 저장)</summary><div id="gBody"></div><button type="button" id="gClr" class="ffbtn-s">채점 기록 지우기</button></details>
   </div>
@@ -382,7 +394,7 @@ function rsiSeries(closes,n=14){
 }
 
 async function load(){
-  if(state.loading||Date.now()<RL.pause)return;state.loading=true;
+  if(state.loading||state.btBusy||Date.now()<RL.pause)return;state.loading=true;
   $('status').textContent='갱신 중…';
   try{
     const [info,tick,prem]=await Promise.all([j('/fapi/v1/exchangeInfo'),j('/fapi/v1/ticker/24hr'),j('/fapi/v1/premiumIndex')]);
@@ -658,16 +670,16 @@ const CTF=['1m','3m','5m','15m','1h'],FEE=0.1; // 왕복 수수료 약 0.1% (시
 // 같은 봉 안에서 손절과 목표가 모두 닿으면 손절을 먼저로 봄(보수적). C={m:매도 방식, sm:손절 방식, T, S, H}
 // 결과 r = 수익률 %(수수료 차감 전), o = W(이익) L(손실 마감) T(시간 초과로만 마감)
 function sim(k,i,C){ // C.d: 1=롱, -1=숏
-  const d=C.d||1,e=+k[i][4],end=Math.min(i+C.H,k.length-1),P=v=>e*(1+d*v/100);
+  const d=C.d||1,sc=C.sc||1,e=+k[i][4],end=Math.min(i+C.H,k.length-1),P=v=>e*(1+d*v*sc/100); // sc: 1단위가 몇 %인지 (% 모드 1, ATR 모드는 15분봉 ATR%)
   const good=(h,l,lv)=>d>0?h>=lv:l<=lv,bad=(h,l,lv)=>d>0?l<=lv:h>=lv,ret=p=>d*(p/e-1)*100;
   const tps=C.m==='split'?[2,5]:C.m==='trail'?[null,null]:[C.T,C.T];
   const sls=C.sm==='split'?[-1,-2]:[-C.S,-C.S];
   const hv=[0,1].map(n=>({tp:tps[n],sl:sls[n],done:false,r:0,how:''}));let pk=0;
   for(let j=i+1;j<=end;j++){const h=+k[j][2],l=+k[j][3];
     for(const x of hv){if(x.done)continue;
-      if(bad(h,l,P(x.sl))){x.done=true;x.r=x.sl;x.how='S';continue}
-      if(C.m==='trail'){if(pk){const ts=pk*(1-d*0.01);if(bad(h,l,ts)){x.done=true;x.r=ret(ts);x.how='P';continue}}}
-      else if(good(h,l,P(x.tp))){x.done=true;x.r=x.tp;x.how='P'}}
+      if(bad(h,l,P(x.sl))){x.done=true;x.r=x.sl*sc;x.how='S';continue}
+      if(C.m==='trail'){if(pk){const ts=pk*(1-d*0.01*sc);if(bad(h,l,ts)){x.done=true;x.r=ret(ts);x.how='P';continue}}}
+      else if(good(h,l,P(x.tp))){x.done=true;x.r=x.tp*sc;x.how='P'}}
     const best=d>0?h:l;
     if(C.m==='trail'){if(!pk&&good(h,l,P(2)))pk=best;else if(pk&&(d>0?best>pk:best<pk))pk=best}
     if(C.m==='split'&&hv[0].how==='P'&&!hv[1].done)hv[1].sl=Math.max(hv[1].sl,0);
@@ -682,10 +694,12 @@ const EVW=120;
 function baseStat(k,C){let n=0,w=0,l=0,t=0,sum=0;
   for(let i=Math.max(0,k.length-1-C.H-EVW);i+C.H<=k.length-1;i++){const f=sim(k,i,C);n++;if(f.o==='W')w++;else if(f.o==='L')l++;else t++;sum+=f.r-FEE}
   return {n,w:n?w/n:NaN,l:n?l/n:NaN,t:n?t/n:NaN,ev:n?sum/n:NaN}}
-const cCfg=()=>({d:+$('cDir').value,m:$('cM').value,sm:$('cSM').value,T:+$('cT').value,S:+$('cS').value,H:+$('cH').value});
-const cDesc=C=>((C.d||1)>0?'상승(롱)':'하락(숏)')+' · '+(C.m==='split'?'분할 익절 2%·5%':C.m==='trail'?'추적 익절 (2% 이후 1% 되돌림)':'목표 '+C.T+'% 전량')+' / '+
-  (C.sm==='split'?'분할 손절 1%·2%':C.sm==='be'?'손절 '+C.S+'% (1% 유리해지면 본전 이동)':'손절 '+C.S+'% 전량')+' / 최대 '+(C.H/60)+'시간';
-const cShort=x=>((x.d||1)>0?'롱 ':'숏 ')+(x.m==='split'?'분할익절':x.m==='trail'?'추적익절':x.T+'%')+' · '+(x.sm==='split'?'분할손절':x.sm==='be'?x.S+'%·본전':x.S+'%');
+const cCfg=()=>({d:+$('cDir').value,m:$('cM').value,sm:$('cSM').value,T:+$('cT').value,S:+$('cS').value,H:+$('cH').value,u:$('cU').value});
+const UN=C=>C&&C.u==='atr'?'×ATR':'%';
+const cDesc=C=>{const u=UN(C);return ((C.d||1)>0?'상승(롱)':'하락(숏)')+' · '+(C.m==='split'?'분할 익절 2'+u+'·5'+u:C.m==='trail'?'추적 익절 (2'+u+' 이후 1'+u+' 되돌림)':'목표 '+C.T+u+' 전량')+' / '+
+  (C.sm==='split'?'분할 손절 1'+u+'·2'+u:C.sm==='be'?'손절 '+C.S+u+' (1'+u+' 유리해지면 본전 이동)':'손절 '+C.S+u+' 전량')+' / 최대 '+(C.H/60)+'시간'+(C.u==='atr'?' · ATR은 15분봉 14개 평균':'')};
+const cShort=x=>{const u=UN(x);return ((x.d||1)>0?'롱 ':'숏 ')+(x.m==='split'?'분할익절':x.m==='trail'?'추적익절':x.T+u)+' · '+(x.sm==='split'?'분할손절':x.sm==='be'?x.S+u+'·본전':x.S+u)};
+const atrPct=k=>{if(!k||k.length<16)return NaN;const H=k.map(x=>+x[2]),L=k.map(x=>+x[3]),Cc=k.map(x=>+x[4]);return atr(H,L,Cc,14)/Cc[Cc.length-1]*100};
 const SRCL={strong:'단기 추세 상승(강)',trend:'추세 상승 (저점 상승)',flow:'흐름 상승 순',vol:'거래대금 상위',gain:'급등 (+5% 이상)',bounce:'강한 하락 후 반등',fneg:'음수 펀딩비 (숏 쏠림)'},SRCS={strong:'단기 추세 하락(강)',trend:'추세 하락 (고점 하락)',flow:'흐름 하락 순',vol:'거래대금 상위',gain:'급락 (−5% 이하)',bounce:'강한 상승 후 되돌림',fneg:'펀딩비 과열 (롱 쏠림)'};
 const srcName=(k,d)=>((d||1)>0?SRCL:SRCS)[k];
 const needTrend=()=>['strong','trend'].includes($('cSrc').value);
@@ -726,10 +740,81 @@ function dipSig(kk,d){const o={};for(const t of ['1m','3m','5m'])o[t]=zz(kk[t],d
   o.ok=near('3m')&&near('5m')&&!!(o['1m']&&o['1m'].turn&&o['1m'].ago<=DIPR['1m']);return o}
 function sigTxt(s){if(!s)return '–';const tm=x=>new Date(x).toTimeString().slice(0,5);
   return ['5m','3m','1m'].map(t=>{const z=s[t];const nm=t.replace('m','분');return z&&z.turn?nm+' '+tm(z.t)+' <small>('+(z.mv>=0?'+':'')+z.mv.toFixed(2)+'%)</small>':nm+' –'}).join('<br>')}
+// ---- 신호 백테스트: 거래대금 상위 종목의 과거 1분봉으로, 지금과 같은 조건이 떴던 시점에 진입했다고 보고 채점
+// 3·5·15분·1시간봉은 1분봉을 묶어서 만듦(그 시점에 보였을 '진행 중인 봉' 포함, 실시간 계산과 같은 방식). 펀딩비는 과거값이 없어 흐름 점수에서 뺌.
+// 조건 8가지(2시간 흐름 / 저점 신호 / BTC 방향 각각 켬·끔 조합)를 한 번에 채점. 같은 종목·같은 조합은 30분 안에 다시 세지 않음.
+const BTK='bfs_bt1';
+const btKey=C=>[C.d,C.m,C.sm,C.T,C.S,C.H,C.u||'pct'].join('|');
+const btCombo=(f,l,b)=>(f?4:0)|(l?2:0)|(b?1:0);
+function btLoad(){try{return JSON.parse(localStorage.getItem(BTK)||'null')}catch(e){return null}}
+function btFor(C,f,l,b){const B=btLoad();if(!B||B.key!==btKey(C))return null;const x=B.res[btCombo(f,l,b)];return {n:x.n,w:x.n?x.w/x.n:NaN,ev:x.n?x.sum/x.n:NaN,base:B.res[0].n?B.res[0].sum/B.res[0].n:NaN,when:new Date(B.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' · '+B.N+'종목 · '+B.D+'일'}}
+function btSym(C,f,l,b,s){const B=btLoad();if(!B||B.key!==btKey(C))return null;return (B.per[btCombo(f,l,b)]||{})[s]||null}
+async function get1m(sym,need){let out=[],end=Date.now();
+  while(out.length<need){const k=await j('/fapi/v1/klines?symbol='+sym+'&interval=1m&limit=1000&endTime='+end);if(!k.length)break;out=k.concat(out);end=+k[0][0]-1;if(k.length<1000)break}
+  return out.slice(-need).map(x=>[+x[0],+x[1],+x[2],+x[3],+x[4],+x[5]])}
+function buildTF(k,m){const ms=m*6e4,comp=[],cb=new Array(k.length),part=new Array(k.length);let cur=null,cid=null;
+  for(let i=0;i<k.length;i++){const b=Math.floor(k[i][0]/ms);
+    if(b!==cid){if(cur)comp.push(cur);cid=b;cur=[b*ms,k[i][1],k[i][2],k[i][3],k[i][4],k[i][5]]}
+    else{cur=[cur[0],cur[1],Math.max(cur[2],k[i][2]),Math.min(cur[3],k[i][3]),k[i][4],cur[5]+k[i][5]]}
+    cb[i]=comp.length;part[i]=cur}
+  const sc=comp.map((_,jx)=>{const f=flowCalc(comp.slice(Math.max(0,jx-98),jx+1),undefined,m+'m');return f?f.score:NaN});
+  return {comp,cb,part,sc,win:(i,n)=>comp.slice(Math.max(0,cb[i]-(n-1)),cb[i]).concat([part[i]])}}
+function btBTC(k){const t15=buildTF(k,15),M=new Map();
+  for(let i=60;i<k.length;i++){if((k[i][0]+6e4)%3e5)continue;const f=flowCalc(t15.win(i,99),undefined,'15m');M.set(k[i][0],{s15:f?f.score:0,ch:(k[i][4]/k[i-60][4]-1)*100})}return M}
+function btEval(k,C,bm,acc,sym,tMid){
+  const T={1:null,3:buildTF(k,3),5:buildTF(k,5),15:buildTF(k,15),60:buildTF(k,60)},d=C.d,n=k.length;
+  const s1=k.map((_,i)=>{const f=flowCalc(k.slice(Math.max(0,i-98),i+1),undefined,'1m');return f?f.score:NaN});
+  const last=new Array(8).fill(-1e15),lw=Math.max(C.H+EVW+12,175);
+  for(let i=Math.max(720,lw);i+C.H<=n-1;i++){const t=k[i][0];if((t+6e4)%3e5)continue;
+    // 2시간 흐름: 1·3·5·15분 각각 지금 점수와 2시간 평균, 1시간봉 2개 방향
+    let fOK=true;
+    for(const [m,nb] of [[1,120],[3,40],[5,24],[15,8]]){let cur,prev;
+      if(m===1){cur=s1[i];prev=s1.slice(i-(nb-1),i)}else{const X=T[m],f=flowCalc(X.win(i,99),undefined,m+'m');cur=f?f.score:NaN;prev=X.sc.slice(Math.max(0,X.cb[i]-(nb-1)),X.cb[i])}
+      const v=prev.concat([cur]).filter(isFinite);const avg=v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN;
+      if(!(d*cur>=15&&d*avg>=15)){fOK=false;break}}
+    if(fOK){const H1=T[60],a=H1.comp[H1.cb[i]-1],b=H1.part[i];fOK=!!a&&Math.sign(a[4]-a[1])===d&&Math.sign(b[4]-b[1])===d}
+    const sg=dipSig({'1m':k.slice(i-lw+1,i+1),'3m':T[3].win(i,99),'5m':T[5].win(i,99)},d).ok;
+    const bs=bm.get(t),bOK=!!(bs&&d*bs.s15>=0&&d*bs.ch>=0);
+    let sc=1;if(C.u==='atr'){sc=atrPct(T[15].win(i,16));if(!isFinite(sc)||sc<=0)continue}
+    let res=null;
+    for(let c=0;c<8;c++){const fr=c&4,lr=c&2,br=c&1;if((fr&&!fOK)||(lr&&!sg)||(br&&!bOK))continue;if(t-last[c]<18e5)continue;
+      if(!res){const f=sim(k,i,{...C,sc});res={r:f.r-FEE,o:f.o}}
+      last[c]=t;const A=acc[c],h2=t<tMid?'a':'b';A.n++;A.sum+=res.r;if(res.o==='W')A.w++;else if(res.o==='L')A.l++;else A.t++;A[h2+'n']++;A[h2+'s']+=res.r;
+      const P=(acc.per[c][sym]=acc.per[c][sym]||{n:0,w:0,sum:0});P.n++;P.sum+=res.r;if(res.o==='W')P.w++}}}
+async function runBT(){if(state.btBusy)return;const C=cCfg(),N=+$('btN').value,D=+$('btD').value;
+  const syms=[...state.rows].sort((a,b)=>b.vol-a.vol).slice(0,N).map(r=>r.sym);if(!syms.length){$('btSt').textContent='시세를 먼저 불러와 주세요.';return}
+  if(!syms.includes('BTCUSDT'))syms.unshift('BTCUSDT');else{syms.splice(syms.indexOf('BTCUSDT'),1);syms.unshift('BTCUSDT')}
+  state.btBusy=true;$('btRun').disabled=true;const need=D*1440+720+C.H,t0=Date.now(),tMid=t0-D*864e5/2;
+  const acc=Array.from({length:8},()=>({n:0,w:0,l:0,t:0,sum:0,an:0,as:0,bn:0,bs:0}));acc.per=Array.from({length:8},()=>({}));let bm=new Map(),done=0;
+  try{for(const s of syms){$('btSt').textContent='데이터 받는 중… '+(done+1)+' / '+syms.length+' ('+s.replace('USDT','')+') · 요청 한도 때문에 몇 분 걸릴 수 있습니다';
+      let k;try{k=await get1m(s,need)}catch(e){if(Date.now()<RL.pause)break;continue}
+      if(s==='BTCUSDT')bm=btBTC(k);
+      if(k.length>900){await new Promise(r=>setTimeout(r,0));btEval(k,C,bm,acc,s,tMid)}done++}
+  }finally{state.btBusy=false;$('btRun').disabled=false}
+  const B={at:Date.now(),key:btKey(C),C,N:syms.length,D,done,res:acc.slice(0,8).map(x=>({...x})),per:acc.per,me:btCombo($('cF').checked,$('cL').checked,$('cB').checked)};
+  try{localStorage.setItem(BTK,JSON.stringify(B))}catch(e){}
+  $('btSt').textContent=done+'개 종목 완료 ('+Math.round((Date.now()-t0)/1000)+'초)';btShow();
+  if($('tMode').value==='c5')loadCand();load()}
+function btShow(){const B=btLoad();if(!B){$('btOut').innerHTML='<p class="lognote">아직 결과가 없습니다. "백테스트 실행"을 누르면 지금 후보 5 설정(방향·익절·손절·보유·단위)으로 조건 조합 8가지를 과거 데이터에서 채점합니다.</p>';return}
+  const C=cCfg(),same=B.key===btKey(C),up=B.C.d>0,me=btCombo($('cF').checked,$('cL').checked,$('cB').checked),base=B.res[0],bev=base.n?base.sum/base.n:NaN;
+  const lab=c=>c===0?'조건 없음 (30분마다 아무 때나 진입)':[c&4?'2시간 흐름':'',c&2?(up?'저점 신호':'고점 신호'):'',c&1?'BTC 방향':''].filter(Boolean).join(' + ');
+  const verdict=(x,ev)=>x.n<100?'<small>표본 부족</small>':(ev-bev>0.05&&x.an&&x.bn&&x.as/x.an>0&&x.bs/x.bn>0)?'<span class="up">도움 됨 (두 기간 모두 +)</span>':ev-bev>0?'약간 나음':'<span class="dn">도움 안 됨</span>';
+  const order=[0,4,2,1,6,5,3,7];
+  $('btOut').innerHTML=(same?'':'<p class="lognote"><b>지금 설정과 다른 조건으로 한 결과입니다.</b> 설정을 바꾸셨다면 다시 실행해 주세요.</p>')+
+   '<p><b>'+new Date(B.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'</b> · 거래대금 상위 '+B.N+'개 중 '+B.done+'개 · 최근 '+B.D+'일 · '+cDesc(B.C)+'</p>'+
+   '<div class="scroll"><table><thead><tr><th class="l">조건</th><th>신호 수</th><th>이익</th><th>손실</th><th>시간 초과</th><th>1건 평균<br><small>수수료 0.1% 차감</small></th><th>조건 없음 대비</th><th>앞 절반 / 뒤 절반<br><small>기간을 둘로 나눈 1건 평균</small></th><th class="l">판정</th></tr></thead><tbody>'+
+   order.map(c=>{const x=B.res[c],ev=x.n?x.sum/x.n:NaN;return '<tr'+(c===me&&same?' class="me"':'')+'><td class="l">'+lab(c)+(c===me&&same?' ← 지금':'')+'</td><td>'+x.n+'</td><td>'+(x.n?pc(x.w/x.n):'–')+'</td><td>'+(x.n?pc(x.l/x.n):'–')+'</td><td>'+(x.n?pc(x.t/x.n):'–')+'</td><td class="'+(ev>=0?'up':'dn')+'">'+sgn(ev)+'</td><td>'+(c&&x.n?sgn(ev-bev):'–')+'</td><td>'+(x.an?sgn(x.as/x.an):'–')+' / '+(x.bn?sgn(x.bs/x.bn):'–')+'</td><td class="l">'+(c?verdict(x,ev):'기준')+'</td></tr>'}).join('')+'</tbody></table></div>'+
+   '<p class="lognote">과거 '+B.D+'일 동안 5분마다(같은 종목·같은 조건은 30분에 한 번만) 조건을 확인해, 맞았던 시점의 종가로 진입했다고 보고 지금 익절·손절·보유 방식으로 채점했습니다. 시작 목록(흐름 순위 등)은 과거 순위를 알 수 없어 적용하지 않았고, 대신 지금 거래대금 상위 종목 전체를 봤습니다. 펀딩비는 흐름 점수에서 뺐습니다. "도움 됨"은 표본 100번 이상이고, 조건 없음보다 1건 평균이 0.05%p 넘게 높고, 기간을 둘로 나눠도 둘 다 플러스인 경우입니다. 과거에 맞았다고 앞으로도 맞는다는 보장은 없습니다. 결과는 이 기기에 저장되며, 후보 표의 "신호 과거 성적"과 정렬에 쓰입니다.</p>'}
+// BTC 방향: 15분 흐름 점수와 최근 1시간 가격 변화 (백테스트와 같은 기준)
+async function btcNow(){const k15=await j('/fapi/v1/klines?symbol=BTCUSDT&interval=15m&limit=99'),k1=await j('/fapi/v1/klines?symbol=BTCUSDT&interval=1m&limit=62');
+  const f=flowCalc(k15,undefined,'15m'),n=k1.length-1;return {s15:f?f.score:0,ch:(+k1[n][4]/+k1[Math.max(0,n-60)][4]-1)*100}}
 async function loadCand(){
   const src=$('cSrc').value;if(state.candBusy){state.candAgain=true;return}if(needTrend()&&!state.trend)return;state.candBusy=true;state.candAgain=false;const C=cCfg();
-  const lOn=$('cL').checked,d=C.d,pool=candPool(src,d).slice(0,lOn?15:10),fOn=$('cF').checked;
+  if(state.btBusy){state.candBusy=false;state.candAgain=true;return}
+  const lOn=$('cL').checked,bOn=$('cB').checked,d=C.d,fOn=$('cF').checked;let pool=candPool(src,d).slice(0,lOn?15:10);
   $('cBox').innerHTML='<small>후보 계산 중… ('+srcName(src,d)+' '+pool.length+'개 확인)</small>';
+  let btc=null;try{btc=await btcNow()}catch(e){}
+  const btcOk=!!(btc&&d*btc.s15>=0&&d*btc.ch>=0);if(bOn&&!btcOk)pool=[];
   const rowOf=new Map(state.rows.map(r=>[r.sym,r]));const out=[];
   for(const s of pool){try{
     const fund=rowOf.get(s)?.fund,fl={};
@@ -739,41 +824,48 @@ async function loadCand(){
     const kh=await j('/fapi/v1/klines?symbol='+s+'&interval=1h&limit=3');fl['1h']=h1Dir(kh);
     if(src==='bounce'){if(!(fl['1m']&&d*fl['1m'].score>=15))continue}else if(fOn&&!(F2TF.every(t=>fl[t]&&d*fl[t].score>=15&&d*fl[t].avg>=15)&&fl['1h']&&fl['1h'].dir===d))continue;
     const sig=dipSig(kk,d);if(lOn&&!sig.ok)continue;
-    const st=baseStat(k1.slice(0,-1),C),px=rowOf.get(s)?.price||+k1[k1.length-1][4];
-    out.push({sym:s,fl,st,px,sig,sc:trendScoreX(s,d>0?'u':'d')})}catch(e){}}
-  out.sort((a,b)=>(b.st.ev-a.st.ev)||(b.sc-a.sc));const list=out.slice(0,5);list.forEach((c,i)=>c.rank=i+1);
-  state.cand={list,map:new Map(list.map(c=>[c.sym,c])),at:new Date(),C,pool:pool.length,src,fOn,lOn};state.candBusy=false;
-  paperAdd(list,{...C,lo:lOn},src);candUI();render();paperFill();
+    const scu=C.u==='atr'?atrPct(kk['15m']):1;if(!isFinite(scu)||scu<=0)continue;
+    const st=baseStat(k1.slice(0,-1),{...C,sc:scu}),px=rowOf.get(s)?.price||+k1[k1.length-1][4];
+    out.push({sym:s,fl,st,px,sig,scu,bt:btSym(C,fOn,lOn,bOn,s),sc:trendScoreX(s,d>0?'u':'d')})}catch(e){}}
+  const BT=btFor(C,fOn,lOn,bOn);
+  // 백테스트가 있으면 '이 신호의 과거 성적'(종목 표본이 적으면 전체 평균 쪽으로 당김) 순, 없으면 최근 기대값 순
+  const score=c=>BT&&BT.n?(c.bt&&c.bt.n?(c.bt.sum+10*BT.ev)/(c.bt.n+10):BT.ev):NaN;
+  out.forEach(c=>c.bs=score(c));
+  out.sort((a,b)=>BT&&BT.n?((b.bs-a.bs)||(b.st.ev-a.st.ev)):((b.st.ev-a.st.ev)||(b.sc-a.sc)));const list=out.slice(0,5);list.forEach((c,i)=>c.rank=i+1);
+  state.cand={list,map:new Map(list.map(c=>[c.sym,c])),at:new Date(),C,pool:pool.length,src,fOn,lOn,bOn,btc,btcOk,BT};state.candBusy=false;
+  paperAdd(list,{...C,lo:lOn,bo:bOn},src);candUI();render();paperFill();
   if(state.candAgain){state.candAgain=false;loadCand()}
 }
 const pc=v=>isFinite(v)?Math.round(v*100)+'%':'–',sgn=v=>isFinite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'–';
-function lvls(px,C){const dd=C.d||1,f=v=>fmtP(px*(1+dd*v/100));
+function lvls(px,C,sc=1){const dd=C.d||1,f=v=>fmtP(px*(1+dd*v*sc/100));
   const tp=C.m==='split'?f(2)+' / '+f(5):C.m==='trail'?f(2)+'부터 추적':f(C.T);
   const sl=C.sm==='split'?f(-1)+' / '+f(-2):f(-C.S)+(C.sm==='be'?' → 본전':'');return {tp,sl}}
 function candUI(){const C=state.cand;if($('tMode').value!=='c5'){$('cBox').innerHTML='';return}if(!C){if(!state.candBusy)$('cBox').innerHTML='<small>'+(needTrend()?'추세 계산이 끝나면 후보를 계산합니다…':'후보 계산을 기다리는 중…')+'</small>';return}
   const up=(C.C.d||1)>0,w=up?'상승':'하락';
   const cond=(C.src==='bounce'?'1분 흐름이 '+w+'으로 돌아선':C.fOn?'최근 2시간 1·3·5·15분 흐름이 계속 '+w+'이고 1시간봉 2개가 '+(up?'양봉':'음봉')+'인':'흐름 조건 없이 고른')+(C.lOn?(up?' + 3·5분 저점·1분 반등':' + 3·5분 고점·1분 꺾임'):'');
   const hz=(C.C.H+EVW)/60;
-  const head='<b>'+C.at.toTimeString().slice(0,5)+' 계산</b> · 시작 목록 '+srcName(C.src,C.C.d)+' 상위 '+C.pool+'개 중 '+cond+' 종목 '+C.list.length+'개 · '+cDesc(C.C);
-  if(!C.list.length){$('cBox').innerHTML='<p>'+head+'</p><p>지금은 조건을 모두 만족하는 후보가 없습니다. 조건이 맞을 때까지 기다리는 것도 방법입니다.</p>';return}
-  $('cBox').innerHTML='<p>'+head+'</p><div class="scroll"><table><thead><tr><th class="l">순위</th><th class="l">종목</th><th>현재가 (진입 기준)</th><th>목표가 '+(up?'▲':'▼')+'</th><th>손절가 '+(up?'▼':'▲')+'</th><th>최근 2시간 흐름 평균<br><small>1·3·5·15분 · 1시간봉</small></th><th class="l">'+(up?'저점':'고점')+' 시각<br><small>5·3·1분 (지금까지 '+(up?'오른':'내린')+' 폭)</small></th><th>최근 이익</th><th>최근 손실</th><th>시간 초과</th><th>최근 기대값 <small>(최근 '+hz+'시간 · 수수료 0.1% 차감)</small></th></tr></thead><tbody>'+
-    C.list.map(c=>{const L=lvls(c.px,C.C);return '<tr><td class="l"><span class="rk">'+c.rank+'</span></td><td class="l"><b>'+esc(c.sym.replace('USDT',''))+'</b></td><td>'+fmtP(c.px)+'</td><td class="up">'+L.tp+'</td><td class="dn">'+L.sl+'</td><td><small>'+F2TF.map(t=>c.fl[t]?(c.fl[t].avg>0?'+':'')+c.fl[t].avg:'–').join(' · ')+' · '+(c.fl['1h']?c.fl['1h'].s.map(x=>x>0?'▲':x<0?'▼':'■').join(''):'–')+'</small></td><td class="l" style="white-space:normal;line-height:1.35">'+sigTxt(c.sig)+'</td><td>'+pc(c.st.w)+'</td><td>'+pc(c.st.l)+'</td><td>'+pc(c.st.t)+'</td><td class="'+(c.st.ev>=0?'up':'dn')+'">'+sgn(c.st.ev)+' <small>('+c.st.n+'번)</small></td></tr>'}).join('')+
-    '</tbody></table></div><p><small>"최근" = 이 종목의 최근 '+hz+'시간 1분봉으로, '+hz+'~'+(C.C.H/60)+'시간 전 사이에 1분마다 그때 가격으로 진입했다고 가정하고 고른 익절·손절 방식대로 최대 '+(C.C.H/60)+'시간 거래했을 때의 결과 비율입니다 (약 120번, 같은 1분봉 안에서 손절과 목표에 모두 닿으면 손절로 계산). 흐름 조건은 최근 2시간 기준입니다: 1·3·5·15분은 2시간 안의 봉 마감 때마다 계산한 흐름 점수의 평균과 지금 점수가 모두 '+(up?'+15 이상':'−15 이하')+', 1시간봉은 직전 봉과 지금 봉이 모두 '+(up?'양봉':'음봉')+'. 순위는 최근 기대값이 높은 순이고, 매매 추천이 아닙니다. 실제 성적은 아래 모의 매매 기록으로 확인합니다. 숏은 가격이 내려가야 이익입니다. '+(up?'저점':'고점')+' 신호: 3·5분봉에서 마지막 전환점이 45분 이내의 '+(up?'저점':'고점')+'이고 지금 가격이 거기서 기준폭(되돌림 2.5×ATR 또는 0.25% 중 큰 값)의 2배 넘게 '+(up?'오르지':'내리지')+' 않았으며, 1분봉도 지금 '+(up?'저점에서 오르는':'고점에서 내리는')+' 중(마지막 전환점이 45분 이내)인 경우입니다. 상세 차트의 저점→고점 구간과 같은 기준입니다.</small></p>'}
+  const bt=C.btc?'BTC 15분 흐름 '+(C.btc.s15>0?'+':'')+C.btc.s15+' · 1시간 '+sgn(C.btc.ch)+' → '+(C.btcOk?(up?'롱':'숏')+' 방향과 맞음':(up?'롱':'숏')+' 방향과 다름'):'BTC 정보 없음';
+  const B=C.BT;const btl=B&&B.n?'백테스트('+B.when+') 이 조건: '+B.n+'번 · 이익 '+pc(B.w)+' · 1건 평균 '+sgn(B.ev)+' <small>(조건 없음 대비 '+sgn(B.ev-B.base)+(B.n<100?', 표본 부족':'')+')</small>':'이 설정·조건은 아직 백테스트하지 않았습니다 (아래 "신호 백테스트" 실행 시 과거 성적 순으로 정렬)';
+  const head='<b>'+C.at.toTimeString().slice(0,5)+' 계산</b> · 시작 목록 '+srcName(C.src,C.C.d)+' 상위 '+C.pool+'개 중 '+cond+(C.bOn?' + BTC 같은 방향':'')+' 종목 '+C.list.length+'개 · '+cDesc(C.C)+'<br><small>'+bt+'</small><br><small>'+btl+'</small>';
+  if(!C.list.length){$('cBox').innerHTML='<p>'+head+'</p><p>'+(C.bOn&&!C.btcOk?'BTC 방향이 '+(up?'롱':'숏')+'과 맞지 않아 이번에는 종목을 확인하지 않았습니다.':'지금은 조건을 모두 만족하는 후보가 없습니다. 조건이 맞을 때까지 기다리는 것도 방법입니다.')+'</p>';return}
+  $('cBox').innerHTML='<p>'+head+'</p><div class="scroll"><table><thead><tr><th class="l">순위</th><th class="l">종목</th><th>현재가 (진입 기준)</th><th>목표가 '+(up?'▲':'▼')+'</th><th>손절가 '+(up?'▼':'▲')+'</th><th>최근 2시간 흐름 평균<br><small>1·3·5·15분 · 1시간봉</small></th><th class="l">'+(up?'저점':'고점')+' 시각<br><small>5·3·1분 (지금까지 '+(up?'오른':'내린')+' 폭)</small></th><th>최근 이익</th><th>최근 손실</th><th>시간 초과</th><th>최근 기대값 <small>(최근 '+hz+'시간 · 수수료 0.1% 차감)</small></th><th>신호 과거 성적<br><small>백테스트 · 이 종목</small></th></tr></thead><tbody>'+
+    C.list.map(c=>{const L=lvls(c.px,C.C,c.scu);return '<tr><td class="l"><span class="rk">'+c.rank+'</span></td><td class="l"><b>'+esc(c.sym.replace('USDT',''))+'</b></td><td>'+fmtP(c.px)+(C.C.u==='atr'?'<br><small>1×ATR = '+c.scu.toFixed(2)+'%</small>':'')+'</td><td class="up">'+L.tp+'</td><td class="dn">'+L.sl+'</td><td><small>'+F2TF.map(t=>c.fl[t]?(c.fl[t].avg>0?'+':'')+c.fl[t].avg:'–').join(' · ')+' · '+(c.fl['1h']?c.fl['1h'].s.map(x=>x>0?'▲':x<0?'▼':'■').join(''):'–')+'</small></td><td class="l" style="white-space:normal;line-height:1.35">'+sigTxt(c.sig)+'</td><td>'+pc(c.st.w)+'</td><td>'+pc(c.st.l)+'</td><td>'+pc(c.st.t)+'</td><td class="'+(c.st.ev>=0?'up':'dn')+'">'+sgn(c.st.ev)+' <small>('+c.st.n+'번)</small></td><td>'+(c.bt&&c.bt.n?c.bt.n+'번 · 이익 '+pc(c.bt.w/c.bt.n)+' · <span class="'+(c.bt.sum>=0?'up':'dn')+'">'+sgn(c.bt.sum/c.bt.n)+'</span>':(C.BT&&C.BT.n?'<small>이 종목 신호 없음</small>':'–'))+'</td></tr>'}).join('')+
+    '</tbody></table></div><p><small>"최근" = 이 종목의 최근 '+hz+'시간 1분봉으로, '+hz+'~'+(C.C.H/60)+'시간 전 사이에 1분마다 그때 가격으로 진입했다고 가정하고 고른 익절·손절 방식대로 최대 '+(C.C.H/60)+'시간 거래했을 때의 결과 비율입니다 (약 120번, 같은 1분봉 안에서 손절과 목표에 모두 닿으면 손절로 계산). 흐름 조건은 최근 2시간 기준입니다: 1·3·5·15분은 2시간 안의 봉 마감 때마다 계산한 흐름 점수의 평균과 지금 점수가 모두 '+(up?'+15 이상':'−15 이하')+', 1시간봉은 직전 봉과 지금 봉이 모두 '+(up?'양봉':'음봉')+'. 순위는 백테스트가 있으면 이 신호의 과거 1건 평균(이 종목 표본이 적으면 전체 평균 쪽으로 당김) 순, 없으면 최근 기대값 순이며, 매매 추천이 아닙니다. 실제 성적은 아래 모의 매매 기록으로 확인합니다. 숏은 가격이 내려가야 이익입니다. '+(up?'저점':'고점')+' 신호: 3·5분봉에서 마지막 전환점이 45분 이내의 '+(up?'저점':'고점')+'이고 지금 가격이 거기서 기준폭(되돌림 2.5×ATR 또는 0.25% 중 큰 값)의 2배 넘게 '+(up?'오르지':'내리지')+' 않았으며, 1분봉도 지금 '+(up?'저점에서 오르는':'고점에서 내리는')+' 중(마지막 전환점이 45분 이내)인 경우입니다. 상세 차트의 저점→고점 구간과 같은 기준입니다.</small></p>'}
 // ---- 모의 매매 기록
 const PK='bfs_paper1';
 function pLoad(){try{return JSON.parse(localStorage.getItem(PK)||'[]')}catch(e){return []}}
 function pStore(P){const lim=Date.now()-30*864e5;P=P.filter(x=>x.t>=lim);try{localStorage.setItem(PK,JSON.stringify(P))}catch(e){}}
 function paperAdd(list,C,src){const P=pLoad(),now=Date.now();
-  for(const c of list){if(P.some(x=>x.s===c.sym&&!x.o&&now<x.t+x.H*6e4))continue;P.push({s:c.sym,t:now,e:c.px,d:C.d,m:C.m,sm:C.sm,T:C.T,S:C.S,H:C.H,rank:c.rank,src,lo:!!C.lo})}pStore(P)}
+  for(const c of list){if(P.some(x=>x.s===c.sym&&!x.o&&now<x.t+x.H*6e4))continue;P.push({s:c.sym,t:now,e:c.px,d:C.d,m:C.m,sm:C.sm,T:C.T,S:C.S,H:C.H,u:C.u||'pct',sc:c.scu||1,rank:c.rank,src,lo:!!C.lo,bo:!!C.bo})}pStore(P)}
 async function paperFill(){const P=pLoad(),now=Date.now();let n=0;
   for(const x of P){if(x.o||n>=8||now<x.t+6e4)continue;n++;
     try{const k=await j('/fapi/v1/klines?symbol='+x.s+'&interval=1m&startTime='+(Math.floor(x.t/6e4)*6e4)+'&limit='+Math.min(500,x.H+2));
       const kk=k.map((b,ix)=>ix===0?[b[0],b[1],b[2],b[3],String(x.e)]:b);
-      const f=sim(kk,0,{d:x.d||1,m:x.m||'fix',sm:x.sm||'fix',T:x.T,S:x.S,H:x.H});
+      const f=sim(kk,0,{d:x.d||1,m:x.m||'fix',sm:x.sm||'fix',T:x.T,S:x.S,H:x.H,sc:x.sc||1});
       const full=now>=x.t+x.H*6e4+6e4&&k.length>x.H;
       if(full||!f.open){x.o=f.o;x.r=+(f.r-FEE).toFixed(3)}}catch(e){}}
   if(n)pStore(P);paperUI()}
-const pKey=x=>((x.d||1)>0?'L':'S')+':'+(x.src||'strong')+':'+(x.lo?1:0);
+const pKey=x=>((x.d||1)>0?'L':'S')+':'+(x.src||'strong')+':'+(x.lo?1:0)+':'+(x.bo?1:0)+':'+(x.u==='atr'?'a':'p');
 function paperUI(){const P=pLoad();if(!P.length){$('pBody').innerHTML='<p class="lognote">아직 기록이 없습니다. "후보 5 (모의)"를 켜 두면 후보가 뜰 때마다 자동으로 기록하고, 고른 익절·손절 방식대로 어떻게 끝났는지 채점합니다.</p>';return}
   const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
   const sum=L=>{const D=L.filter(x=>x.o);const w=D.filter(x=>x.o==='W').length,l=D.filter(x=>x.o==='L').length,t=D.filter(x=>x.o==='T').length,tot=D.reduce((a,x)=>a+x.r,0);
@@ -781,9 +873,9 @@ function paperUI(){const P=pLoad();if(!P.length){$('pBody').innerHTML='<p class=
   const days=[...new Set(P.map(x=>day(x.t)))].sort().reverse();
   const recent=[...P].sort((a,b)=>b.t-a.t).slice(0,10);
   $('pBody').innerHTML='<div class="scroll"><table class="logt"><thead><tr><th class="l">날짜</th><th>기록</th><th>진행 중</th><th>이익</th><th>손실</th><th>시간 초과</th><th>이익 비율</th><th>1건 평균</th><th>합계</th></tr></thead><tbody>'+
-    [['전체',P],...days.map(d=>[d,P.filter(x=>day(x.t)===d)]),...[...new Set(P.map(pKey))].map(k=>{const [dd,sr,lo]=k.split(':');return [(dd==='L'?'롱':'숏')+' · '+srcName(sr,dd==='L'?1:-1)+(lo==='1'?(dd==='L'?' · 저점 신호':' · 고점 신호'):''),P.filter(x=>pKey(x)===k)]})].map(([d,L],i)=>'<tr'+(i===0?' class="tot"':'')+'><td class="l">'+d+'</td>'+sum(L)+'</tr>').join('')+
+    [['전체',P],...days.map(d=>[d,P.filter(x=>day(x.t)===d)]),...[...new Set(P.map(pKey))].map(k=>{const [dd,sr,lo,bo,uu]=k.split(':');return [(dd==='L'?'롱':'숏')+' · '+srcName(sr,dd==='L'?1:-1)+(lo==='1'?(dd==='L'?' · 저점 신호':' · 고점 신호'):'')+(bo==='1'?' · BTC 방향':'')+(uu==='a'?' · ATR 단위':''),P.filter(x=>pKey(x)===k)]})].map(([d,L],i)=>'<tr'+(i===0?' class="tot"':'')+'><td class="l">'+d+'</td>'+sum(L)+'</tr>').join('')+
     '</tbody></table></div><b>최근 10건</b><div class="scroll"><table class="logt"><thead><tr><th class="l">시각</th><th class="l">종목</th><th class="l">시작 목록</th><th>순위</th><th>진입가</th><th>익절 · 손절 방식</th><th>결과</th></tr></thead><tbody>'+
-    recent.map(x=>'<tr><td class="l">'+new Date(x.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'</td><td class="l">'+esc(x.s.replace('USDT',''))+'</td><td class="l">'+srcName(x.src||'strong',x.d||1)+'</td><td>'+(x.rank||'–')+'</td><td>'+fmtP(x.e)+'</td><td>'+cShort({d:x.d||1,m:x.m||'fix',sm:x.sm||'fix',T:x.T,S:x.S})+'</td><td class="'+(x.o==='W'?'up':x.o==='L'?'dn':'')+'">'+(x.o==='W'?'이익 ':x.o==='L'?'손실 ':x.o==='T'?'시간 초과 ':'진행 중')+(x.o?sgn(x.r):'')+'</td></tr>').join('')+
+    recent.map(x=>'<tr><td class="l">'+new Date(x.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'</td><td class="l">'+esc(x.s.replace('USDT',''))+'</td><td class="l">'+srcName(x.src||'strong',x.d||1)+'</td><td>'+(x.rank||'–')+'</td><td>'+fmtP(x.e)+'</td><td>'+cShort({d:x.d||1,m:x.m||'fix',sm:x.sm||'fix',T:x.T,S:x.S,u:x.u})+'</td><td class="'+(x.o==='W'?'up':x.o==='L'?'dn':'')+'">'+(x.o==='W'?'이익 ':x.o==='L'?'손실 ':x.o==='T'?'시간 초과 ':'진행 중')+(x.o?sgn(x.r):'')+'</td></tr>').join('')+
     '</tbody></table></div><p class="lognote">결과는 수수료 약 0.1%(왕복)를 뺀 값입니다. 분할 방식은 절반씩 따로 계산한 평균입니다. 같은 1분봉 안에서 목표와 손절에 모두 닿으면 손절로 계산합니다. 미끄러짐(실제 체결 차이)과 레버리지는 반영하지 않았습니다. 화면을 켜 두었을 때만 쌓이며, 이 기기의 이 브라우저에만 저장됩니다.</p>'}
 function kpis(){
   const r=state.rows;if(!r.length)return;
@@ -1011,14 +1103,21 @@ function tSched(){clearInterval(state.tTimer);$('tMode').classList.toggle('on',!
   if($('tMode').value){if(!state.trend||Date.now()-state.trend.at>2.9e5||state.trend.mv!==+$('tVol').value)loadTrend();state.tTimer=setInterval(loadTrend,3e5)}}
 $('tMode').addEventListener('change',()=>{tSched();trendNote();candUI();render();if($('tMode').value==='c5'&&(state.trend||!needTrend())&&!state.cand)loadCand()});
 // 후보 5 설정은 이 기기에 저장해 두고 다음에 열 때 그대로 복원
-const CIDS=['cDir','cSrc','cM','cT','cSM','cS','cH','cF','cL'];
+const CIDS=['cDir','cSrc','cM','cT','cSM','cS','cH','cF','cL','cB','cU','btN','btD'];
 try{const s=JSON.parse(localStorage.getItem('bfs_cand')||'{}');CIDS.forEach(id=>{if(s[id]==null)return;const e=$(id);if(e.type==='checkbox')e.checked=!!s[id];else if([...e.options].some(o=>o.value===s[id]))e.value=s[id]})}catch(_){}
 const cSave=()=>{try{const s={};CIDS.forEach(id=>{const e=$(id);s[id]=e.type==='checkbox'?e.checked:e.value});localStorage.setItem('bfs_cand',JSON.stringify(s))}catch(_){}};
 CIDS.forEach(id=>$(id).addEventListener('change',cSave));
 const cLab=()=>{const d=+$('cDir').value;[...$('cSrc').options].forEach(o=>o.textContent=srcName(o.value,d));$('cFt').textContent='최근 2시간 흐름 모두 '+(d>0?'상승':'하락')+'일 때만 (1·3·5·15분·1시간)';$('cLt').textContent=d>0?'3·5분 저점 + 1분 반등일 때만':'3·5분 고점 + 1분 꺾임일 때만'};cLab();
 $('cDir').addEventListener('change',()=>{cLab();if($('tMode').value==='c5')loadCand()});
 const cVis=()=>{$('cTl').style.display=$('cM').value==='fix'?'':'none';$('cSl').style.display=$('cSM').value==='split'?'none':'';$('cFl').style.display=$('cSrc').value==='bounce'?'none':''};cVis();
-['cM','cT','cSM','cS','cH','cF','cL'].forEach(id=>$(id).addEventListener('change',()=>{cVis();if($('tMode').value==='c5')loadCand()}));
+['cM','cT','cSM','cS','cH','cF','cL','cB','cU'].forEach(id=>$(id).addEventListener('change',()=>{cVis();cUnit();btShow();if($('tMode').value==='c5')loadCand()}));
+// 단위가 ATR이면 %로 적힌 선택지를 ×ATR로 바꿔 보여 줌
+function cUnit(){const a=$('cU').value==='atr',u=a?'×ATR':'%';
+  [...$('cT').options].forEach(o=>o.textContent=o.value+u);[...$('cS').options].forEach(o=>o.textContent=o.value+u);
+  const M={fix:'목표 1개 전량 익절',split:'분할 익절 (2'+u+'에 절반, 5'+u+'에 나머지)',trail:'추적 익절 (2'+u+' 이후 최고 지점에서 1'+u+' 되돌림)'};[...$('cM').options].forEach(o=>o.textContent=M[o.value]);
+  const S={fix:'고정 손절 전량',split:'분할 손절 (1'+u+'에 절반, 2'+u+'에 나머지)',be:'본전 이동 (1'+u+' 유리해지면 손절선을 본전으로)'};[...$('cSM').options].forEach(o=>o.textContent=S[o.value])}
+cUnit();
+$('btRun').addEventListener('click',runBT);btShow();
 $('cSrc').addEventListener('change',()=>{cVis();if($('tMode').value!=='c5')return;if(needTrend()&&!state.trend){tSched();return}tSched()});
 $('pClr').addEventListener('click',()=>{try{localStorage.removeItem(PK)}catch(_){}paperUI()});
 paperUI();
