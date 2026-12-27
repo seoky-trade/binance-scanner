@@ -1,6 +1,6 @@
 {
- "name": "바이낸스 선물 스캐너 v2",
- "short_name": "스캐너 v2",
+ "name": "Binance Futures Scanner v2",
+ "short_name": "Binance Futures Scanner v2",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
