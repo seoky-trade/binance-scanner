@@ -227,8 +227,25 @@ function fmtP(p){if(!isFinite(p))return '–';const a=Math.abs(p);const d=a>=100
 const fmtPct=(v,d=2)=>isFinite(v)?(v>0?'+':'')+v.toFixed(d)+'%':'–';
 const cls=v=>v>0?'up':v<0?'dn':'';
 
+// ---- 바이낸스 요청 한도 보호: 1분에 약 900 가중치까지만 쓰고, 넘으면 기다림. 429/418을 받으면 모든 요청을 멈춤
+const RL={log:[],budget:900,pause:0};
+function wOf(path){const m=path.match(/limit=(\d+)/),L=m?+m[1]:500;
+  if(path.startsWith('/fapi/v1/klines'))return L<100?1:L<500?2:L<=1000?5:10;
+  if(path.startsWith('/fapi/v1/ticker/24hr'))return path.includes('symbol=')?1:40;
+  if(path.startsWith('/fapi/v1/premiumIndex'))return path.includes('symbol=')?1:10;
+  return 1}
+function rlPause(ms,why){RL.pause=Math.max(RL.pause,Date.now()+ms);const t=new Date(RL.pause).toTimeString().slice(0,5);
+  try{$('status').innerHTML='<b style="color:#fff">⚠ 바이낸스 요청 한도 초과로 '+t+'까지 자동 일시정지</b> ('+why+')'}catch(_){}}
 async function j(path){
+  if(Date.now()<RL.pause)throw new Error('paused');
+  const w=wOf(path);
+  for(;;){const now=Date.now();RL.log=RL.log.filter(x=>x[0]>now-60000);const used=RL.log.reduce((a,x)=>a+x[1],0);
+    if(used+w<=RL.budget)break;await new Promise(z=>setTimeout(z,Math.max(250,RL.log[0][0]+60000-now)));if(Date.now()<RL.pause)throw new Error('paused')}
+  RL.log.push([Date.now(),w]);
   const r=await fetch(API+path);
+  if(r.status===429||r.status===418){let ms=r.status===429?60000:600000;
+    try{const t=await r.text();const m=t.match(/until (\d{13})/);if(m)ms=Math.max(60000,+m[1]-Date.now()+5000);const ra=+r.headers.get('retry-after');if(ra)ms=Math.max(ms,ra*1000)}catch(_){}
+    rlPause(ms,r.status===418?'IP 일시 차단':'요청 과다');throw new Error('rate '+r.status)}
   if(!r.ok)throw new Error(path.split('?')[0]+' '+r.status);
   return r.json();
 }
@@ -252,7 +269,7 @@ function rsiSeries(closes,n=14){
 }
 
 async function load(){
-  if(state.loading)return;state.loading=true;
+  if(state.loading||Date.now()<RL.pause)return;state.loading=true;
   $('status').textContent='갱신 중…';
   try{
     const [info,tick,prem]=await Promise.all([j('/fapi/v1/exchangeInfo'),j('/fapi/v1/ticker/24hr'),j('/fapi/v1/premiumIndex')]);
@@ -269,6 +286,7 @@ async function load(){
     await loadRsi();
     if(state.sel)detail(state.sel,false);
   }catch(e){
+    if(Date.now()<RL.pause){state.loading=false;return}
     $('status').textContent='불러오기 실패: '+e.message;
     $('tbody').innerHTML='<tr><td class="l empty" colspan="8">바이낸스 시세를 불러오지 못했습니다. 인터넷 연결을 확인하거나, 이 파일을 Chrome·Safari에서 직접 열었는지 확인하세요. ('+esc(e.message)+')</td></tr>';
   }finally{state.loading=false}
