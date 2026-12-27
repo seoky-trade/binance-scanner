@@ -188,7 +188,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <div class="crow"><span class="fft">후보 5 (모의) 설정</span>
       <label>방향<select id="cDir"><option value="1" selected>상승 (롱)</option><option value="-1">하락 (숏)</option></select></label>
       <label>시작 목록<select id="cSrc"><option value="strong" selected>단기 추세 상승 (강)</option><option value="trend">추세 상승 (저점 상승)</option><option value="flow">흐름 상승 순</option><option value="vol">거래대금 상위</option><option value="gain">급등 (+5% 이상)</option><option value="bounce">강한 하락 후 반등</option><option value="fneg">음수 펀딩비 (숏 쏠림)</option></select></label>
-      <label class="chk" id="cFl"><input type="checkbox" id="cF" checked> <span id="cFt">1·3·5·15분·1시간 흐름 모두 상승일 때만</span></label>
+      <label class="chk" id="cFl"><input type="checkbox" id="cF" checked> <span id="cFt">최근 2시간 흐름 모두 상승일 때만</span></label>
       <label>익절 방식<select id="cM"><option value="fix" selected>목표 1개 전량 익절</option><option value="split">분할 익절 (2%에 절반, 5%에 나머지)</option><option value="trail">추적 익절 (2% 이후 최고 지점에서 1% 되돌림)</option></select></label>
       <label id="cTl">목표<select id="cT"><option value="2" selected>2%</option><option value="3">3%</option><option value="4">4%</option><option value="5">5%</option></select></label>
       <label>손절 방식<select id="cSM"><option value="fix" selected>고정 손절 전량</option><option value="split">분할 손절 (1%에 절반, 2%에 나머지)</option><option value="be">본전 이동 (1% 유리해지면 손절선을 본전으로)</option></select></label>
@@ -672,8 +672,11 @@ function sim(k,i,C){ // C.d: 1=롱, -1=숏
   const c=ret(+k[end][4]);hv.forEach(x=>{if(!x.done){x.r=c;x.how='T'}});
   const r=(hv[0].r+hv[1].r)/2,o=hv.every(x=>x.how==='T')?'T':r>0?'W':'L';
   return {r,o,open:hv.some(x=>x.how==='T')}}
+// 최근 기대값: (최대 보유 + 2시간) 전 ~ (최대 보유) 전 사이에 1분마다 진입했다고 보고, 결과는 그 뒤 최대 보유 시간 동안의 실제 움직임으로 확정
+// (최대 보유 2시간이면 최근 4시간 데이터: 4~2시간 전 진입 약 120번)
+const EVW=120;
 function baseStat(k,C){let n=0,w=0,l=0,t=0,sum=0;
-  for(let i=0;i+C.H<k.length-1;i+=5){const f=sim(k,i,C);n++;if(f.o==='W')w++;else if(f.o==='L')l++;else t++;sum+=f.r-FEE}
+  for(let i=Math.max(0,k.length-1-C.H-EVW);i+C.H<=k.length-1;i++){const f=sim(k,i,C);n++;if(f.o==='W')w++;else if(f.o==='L')l++;else t++;sum+=f.r-FEE}
   return {n,w:n?w/n:NaN,l:n?l/n:NaN,t:n?t/n:NaN,ev:n?sum/n:NaN}}
 const cCfg=()=>({d:+$('cDir').value,m:$('cM').value,sm:$('cSM').value,T:+$('cT').value,S:+$('cS').value,H:+$('cH').value});
 const cDesc=C=>((C.d||1)>0?'상승(롱)':'하락(숏)')+' · '+(C.m==='split'?'분할 익절 2%·5%':C.m==='trail'?'추적 익절 (2% 이후 1% 되돌림)':'목표 '+C.T+'% 전량')+' / '+
@@ -694,6 +697,13 @@ function candPool(src,d){const mv=+$('tVol').value||5,R=state.rows.filter(r=>r.v
   return []}
 function trendScoreX(s,sd){const o=state.trend&&state.trend.sym[s]&&state.trend.sym[s][sd];if(!o||!TTF.every(t=>o[t]))return -9;return TTF.reduce((a,t)=>a+o[t].r2,0)/3-0.1*Math.max(0,o['3m'].ext-1)}
 function trendScoreU(s){const o=state.trend&&state.trend.sym[s]&&state.trend.sym[s].u;if(!o||!TTF.every(t=>o[t]))return -9;return TTF.reduce((a,t)=>a+o[t].r2,0)/3-0.1*Math.max(0,o['3m'].ext-1)}
+// 흐름 판정 기준: 최근 2시간. 1·3·5·15분은 최근 2시간 안의 각 봉 마감 시점 흐름 점수 평균과 지금 점수, 1시간봉은 직전·현재 봉 방향
+const F2TF=['1m','3m','5m','15m'],F2N={'1m':120,'3m':40,'5m':24,'15m':8};
+function flow2h(k,fund,t){if(!k||k.length<41)return null;const nb=Math.min(F2N[t],k.length-40);let s=0,m=0;
+  for(let e=k.length-nb;e<k.length;e++){const f=flowCalc(k.slice(Math.max(0,e-98),e+1),fund,t);if(f){s+=f.score;m++}}
+  const cur=flowCalc(k.slice(-99),fund,t);return cur&&m?{...cur,avg:Math.round(s/m),nb}:null}
+function h1Dir(k){if(!k||k.length<2)return null;const a=k[k.length-2],b=k[k.length-1],sg=x=>Math.sign(+x[4]-+x[1]);
+  const dir=sg(a)===sg(b)?sg(a):0;return {dir,s:[sg(a),sg(b)],ch:(+b[4]/+a[1]-1)*100}}
 async function loadCand(){
   const src=$('cSrc').value;if(state.candBusy||(needTrend()&&!state.trend))return;state.candBusy=true;const C=cCfg();
   const d=C.d,pool=candPool(src,d).slice(0,10),fOn=$('cF').checked;
@@ -701,10 +711,11 @@ async function loadCand(){
   const rowOf=new Map(state.rows.map(r=>[r.sym,r]));const out=[];
   for(const s of pool){try{
     const fund=rowOf.get(s)?.fund,fl={};
-    const k1=await j('/fapi/v1/klines?symbol='+s+'&interval=1m&limit=1000');
-    fl['1m']=flowCalc(k1.slice(-99),fund,'1m');
-    for(const t of CTF.slice(1)){const k=await j('/fapi/v1/klines?symbol='+s+'&interval='+t+'&limit=99');fl[t]=flowCalc(k,fund,t)}
-    if(src==='bounce'){if(!(fl['1m']&&d*fl['1m'].score>=15))continue}else if(fOn&&!CTF.every(t=>fl[t]&&d*fl[t].score>=15))continue;
+    const k1=await j('/fapi/v1/klines?symbol='+s+'&interval=1m&limit='+Math.max(C.H+EVW+12,175));
+    fl['1m']=flow2h(k1,fund,'1m');
+    for(const t of ['3m','5m','15m']){const k=await j('/fapi/v1/klines?symbol='+s+'&interval='+t+'&limit=99');fl[t]=flow2h(k,fund,t)}
+    const kh=await j('/fapi/v1/klines?symbol='+s+'&interval=1h&limit=3');fl['1h']=h1Dir(kh);
+    if(src==='bounce'){if(!(fl['1m']&&d*fl['1m'].score>=15))continue}else if(fOn&&!(F2TF.every(t=>fl[t]&&d*fl[t].score>=15&&d*fl[t].avg>=15)&&fl['1h']&&fl['1h'].dir===d))continue;
     const st=baseStat(k1.slice(0,-1),C),px=rowOf.get(s)?.price||+k1[k1.length-1][4];
     out.push({sym:s,fl,st,px,sc:trendScoreX(s,d>0?'u':'d')})}catch(e){}}
   out.sort((a,b)=>(b.st.ev-a.st.ev)||(b.sc-a.sc));const list=out.slice(0,5);list.forEach((c,i)=>c.rank=i+1);
@@ -717,12 +728,13 @@ function lvls(px,C){const dd=C.d||1,f=v=>fmtP(px*(1+dd*v/100));
   const sl=C.sm==='split'?f(-1)+' / '+f(-2):f(-C.S)+(C.sm==='be'?' → 본전':'');return {tp,sl}}
 function candUI(){const C=state.cand;if($('tMode').value!=='c5'){$('cBox').innerHTML='';return}if(!C){if(!state.candBusy)$('cBox').innerHTML='<small>'+(needTrend()?'추세 계산이 끝나면 후보를 계산합니다…':'후보 계산을 기다리는 중…')+'</small>';return}
   const up=(C.C.d||1)>0,w=up?'상승':'하락';
-  const cond=C.src==='bounce'?'1분 흐름이 '+w+'으로 돌아선':C.fOn?'1·3·5·15분·1시간 흐름이 모두 '+w+'인':'흐름 조건 없이 고른';
+  const cond=C.src==='bounce'?'1분 흐름이 '+w+'으로 돌아선':C.fOn?'최근 2시간 1·3·5·15분 흐름이 계속 '+w+'이고 1시간봉 2개가 '+(up?'양봉':'음봉')+'인':'흐름 조건 없이 고른';
+  const hz=(C.C.H+EVW)/60;
   const head='<b>'+C.at.toTimeString().slice(0,5)+' 계산</b> · 시작 목록 '+srcName(C.src,C.C.d)+' 상위 '+C.pool+'개 중 '+cond+' 종목 '+C.list.length+'개 · '+cDesc(C.C);
   if(!C.list.length){$('cBox').innerHTML='<p>'+head+'</p><p>지금은 조건을 모두 만족하는 후보가 없습니다. 조건이 맞을 때까지 기다리는 것도 방법입니다.</p>';return}
-  $('cBox').innerHTML='<p>'+head+'</p><div class="scroll"><table><thead><tr><th class="l">순위</th><th class="l">종목</th><th>현재가 (진입 기준)</th><th>목표가 '+(up?'▲':'▼')+'</th><th>손절가 '+(up?'▼':'▲')+'</th><th>평소 이익</th><th>평소 손실</th><th>시간 초과</th><th>평소 기대값 <small>(수수료 0.1% 차감)</small></th></tr></thead><tbody>'+
-    C.list.map(c=>{const L=lvls(c.px,C.C);return '<tr><td class="l"><span class="rk">'+c.rank+'</span></td><td class="l"><b>'+esc(c.sym.replace('USDT',''))+'</b></td><td>'+fmtP(c.px)+'</td><td class="up">'+L.tp+'</td><td class="dn">'+L.sl+'</td><td>'+pc(c.st.w)+'</td><td>'+pc(c.st.l)+'</td><td>'+pc(c.st.t)+'</td><td class="'+(c.st.ev>=0?'up':'dn')+'">'+sgn(c.st.ev)+' <small>('+c.st.n+'번)</small></td></tr>'}).join('')+
-    '</tbody></table></div><p><small>"평소" = 이 종목의 최근 약 16시간 동안 5분마다 현재가로 진입했다고 가정하고, 고른 익절·손절 방식대로 거래했을 때의 결과 비율입니다 (같은 1분봉 안에서 손절과 목표에 모두 닿으면 손절로 계산). 이 필터 조건일 때의 성적이 아니라 그 종목의 평소 움직임이며, 실제 성적은 아래 모의 매매 기록으로 확인합니다. 순위는 평소 기대값이 높은 순이고, 매매 추천이 아닙니다. 숏은 가격이 내려가야 이익입니다.</small></p>'}
+  $('cBox').innerHTML='<p>'+head+'</p><div class="scroll"><table><thead><tr><th class="l">순위</th><th class="l">종목</th><th>현재가 (진입 기준)</th><th>목표가 '+(up?'▲':'▼')+'</th><th>손절가 '+(up?'▼':'▲')+'</th><th>최근 2시간 흐름 평균<br><small>1·3·5·15분 · 1시간봉</small></th><th>최근 이익</th><th>최근 손실</th><th>시간 초과</th><th>최근 기대값 <small>(최근 '+hz+'시간 · 수수료 0.1% 차감)</small></th></tr></thead><tbody>'+
+    C.list.map(c=>{const L=lvls(c.px,C.C);return '<tr><td class="l"><span class="rk">'+c.rank+'</span></td><td class="l"><b>'+esc(c.sym.replace('USDT',''))+'</b></td><td>'+fmtP(c.px)+'</td><td class="up">'+L.tp+'</td><td class="dn">'+L.sl+'</td><td><small>'+F2TF.map(t=>c.fl[t]?(c.fl[t].avg>0?'+':'')+c.fl[t].avg:'–').join(' · ')+' · '+(c.fl['1h']?c.fl['1h'].s.map(x=>x>0?'▲':x<0?'▼':'■').join(''):'–')+'</small></td><td>'+pc(c.st.w)+'</td><td>'+pc(c.st.l)+'</td><td>'+pc(c.st.t)+'</td><td class="'+(c.st.ev>=0?'up':'dn')+'">'+sgn(c.st.ev)+' <small>('+c.st.n+'번)</small></td></tr>'}).join('')+
+    '</tbody></table></div><p><small>"최근" = 이 종목의 최근 '+hz+'시간 1분봉으로, '+hz+'~'+(C.C.H/60)+'시간 전 사이에 1분마다 그때 가격으로 진입했다고 가정하고 고른 익절·손절 방식대로 최대 '+(C.C.H/60)+'시간 거래했을 때의 결과 비율입니다 (약 120번, 같은 1분봉 안에서 손절과 목표에 모두 닿으면 손절로 계산). 흐름 조건은 최근 2시간 기준입니다: 1·3·5·15분은 2시간 안의 봉 마감 때마다 계산한 흐름 점수의 평균과 지금 점수가 모두 '+(up?'+15 이상':'−15 이하')+', 1시간봉은 직전 봉과 지금 봉이 모두 '+(up?'양봉':'음봉')+'. 순위는 최근 기대값이 높은 순이고, 매매 추천이 아닙니다. 실제 성적은 아래 모의 매매 기록으로 확인합니다. 숏은 가격이 내려가야 이익입니다.</small></p>'}
 // ---- 모의 매매 기록
 const PK='bfs_paper1';
 function pLoad(){try{return JSON.parse(localStorage.getItem(PK)||'[]')}catch(e){return []}}
@@ -971,7 +983,7 @@ function tSched(){clearInterval(state.tTimer);$('tMode').classList.toggle('on',!
   if($('tMode').value==='c5'&&!needTrend()){loadCand();state.tTimer=setInterval(loadCand,3e5);return}
   if($('tMode').value){if(!state.trend||Date.now()-state.trend.at>2.9e5||state.trend.mv!==+$('tVol').value)loadTrend();state.tTimer=setInterval(loadTrend,3e5)}}
 $('tMode').addEventListener('change',()=>{tSched();trendNote();candUI();render();if($('tMode').value==='c5'&&(state.trend||!needTrend())&&!state.cand)loadCand()});
-const cLab=()=>{const d=+$('cDir').value;[...$('cSrc').options].forEach(o=>o.textContent=srcName(o.value,d));$('cFt').textContent='1·3·5·15분·1시간 흐름 모두 '+(d>0?'상승':'하락')+'일 때만'};cLab();
+const cLab=()=>{const d=+$('cDir').value;[...$('cSrc').options].forEach(o=>o.textContent=srcName(o.value,d));$('cFt').textContent='최근 2시간 흐름 모두 '+(d>0?'상승':'하락')+'일 때만 (1·3·5·15분·1시간)'};cLab();
 $('cDir').addEventListener('change',()=>{cLab();if($('tMode').value==='c5')loadCand()});
 const cVis=()=>{$('cTl').style.display=$('cM').value==='fix'?'':'none';$('cSl').style.display=$('cSM').value==='split'?'none':'';$('cFl').style.display=$('cSrc').value==='bounce'?'none':''};cVis();
 ['cM','cT','cSM','cS','cH','cF'].forEach(id=>$(id).addEventListener('change',()=>{cVis();if($('tMode').value==='c5')loadCand()}));
